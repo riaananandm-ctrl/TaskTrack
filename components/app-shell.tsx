@@ -191,7 +191,7 @@ function SidebarBody({
               <Sparkles className="w-3.5 h-3.5 text-sky-300" />
               <span className="text-xs font-semibold text-white">Upgrade your plan</span>
             </div>
-            <p className="relative text-xs font-bold text-sky-200 mb-0.5">Premium ₹499 · Max ₹999</p>
+            <p className="relative text-xs font-bold text-sky-200 mb-0.5">Premium ₹399 · Max ₹999</p>
             <div className="relative flex items-center text-[11px] text-slate-300 font-medium">
               Pay by UPI <ChevronRight className="w-3 h-3" />
             </div>

@@ -21,6 +21,18 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    id: '2026-11-29-price-drop',
+    date: '2026-11-29',
+    title: 'Premium is now ₹399',
+    items: [
+      {
+        title: 'Lower Premium price',
+        description: 'Premium for 3 months went down from ₹499 to ₹399. Same features, same 500 AI credits a month.',
+        href: '/app/premium',
+      },
+    ],
+  },
+  {
     id: '2026-11-25-launch',
     date: '2026-11-25',
     title: 'Free week, monthly Premium and exam boosts',

@@ -46,7 +46,7 @@ export default function PremiumPage() {
         <p className="text-lg text-muted-foreground mt-2">
           Simple pricing. Upgrade any time.
         </p>
-        <p className="text-2xl font-bold tracking-tight mt-3">Premium ₹499 · Max ₹999 <span className="text-base font-medium text-muted-foreground">for 3 months</span></p>
+        <p className="text-2xl font-bold tracking-tight mt-3">Premium ₹399 · Max ₹999 <span className="text-base font-medium text-muted-foreground">for 3 months</span></p>
         <p className="text-sm text-muted-foreground mt-1">
           Or Premium for 1 month at ₹{PRO_MONTH_PRICE_INR}{' '}
           <button type="button" onClick={() => handleUpgrade('pro_month')} className="font-medium text-primary underline-offset-2 hover:underline">

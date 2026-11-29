@@ -7,7 +7,7 @@ export const PREMIUM_WHATSAPP_NUMBER = '919676643800';
 /** Where students send the money. Change this when the UPI account changes. */
 export const PREMIUM_UPI_NUMBER = '9676643800';
 /** What each paid plan costs for 3 months, in rupees. */
-export const PLAN_PRICE_INR = { pro: 499, max: 999 } as const;
+export const PLAN_PRICE_INR = { pro: 399, max: 999 } as const;
 export type PaidPlanId = keyof typeof PLAN_PRICE_INR;
 export const PAID_PLAN_NAME: Record<PaidPlanId, string> = { pro: 'Premium', max: 'Max' };
 /** Premium's price (kept for older imports). */

@@ -19,7 +19,7 @@ export default function RefundPolicyPage() {
       <Section title="1. What you pay for">
         <ul>
           <li>
-            <strong>Premium costs ₹499 and Max costs ₹999, each for 3 months</strong>, paid once, in Indian rupees, by UPI to the TaskTrack UPI
+            <strong>Premium costs ₹399 and Max costs ₹999, each for 3 months</strong>, paid once, in Indian rupees, by UPI to the TaskTrack UPI
             number shown in the app. The price is shown before you pay.
           </li>
           <li>

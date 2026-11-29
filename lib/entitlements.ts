@@ -61,7 +61,7 @@ const FREE: PlanEntitlements = {
 const PRO: PlanEntitlements = {
   id: 'pro',
   name: 'Premium',
-  priceInr: 499,
+  priceInr: 399,
   periodMonths: 3,
   monthlyAiCredits: 500,
   maxMessageChars: 2000,
@@ -138,7 +138,7 @@ export function getPlanLabel(plan: PlanEntitlements): string {
 
 /**
  * Exact price wording shown wherever a plan is displayed.
- * Free: "₹0". Premium: "₹499 for 3 months". Max: "₹999 for 3 months".
+ * Free: "₹0". Premium: "₹399 for 3 months". Max: "₹999 for 3 months".
  */
 export function planPriceLine(plan: PlanEntitlements): string {
   if (plan.priceInr === 0) return '₹0';
