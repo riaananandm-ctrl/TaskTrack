@@ -379,6 +379,12 @@ export function HomePage() {
                   loading="lazy"
                 />
               </a>
+              <p className="mt-3 text-xs text-slate-500">
+                Listed on{' '}
+                <a href="https://twelve.tools" target="_blank" rel="noopener" className="underline hover:text-[#243B64]">
+                  Twelve Tools
+                </a>
+              </p>
             </div>
             <div>
               <h2 className="text-sm font-semibold text-[#243B64]">Explore</h2>
