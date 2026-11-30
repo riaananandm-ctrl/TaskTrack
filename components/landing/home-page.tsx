@@ -379,6 +379,16 @@ export function HomePage() {
                   loading="lazy"
                 />
               </a>
+              <a href="https://openhunts.com/" target="_blank" rel="noopener" className="mt-3 block w-fit">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="https://cdn.openhunts.com/badges/club.webp"
+                  width={160}
+                  height={35}
+                  alt="OpenHunts Club Member"
+                  loading="lazy"
+                />
+              </a>
               <p className="mt-3 text-xs text-slate-500">
                 Listed on{' '}
                 <a href="https://twelve.tools" target="_blank" rel="noopener" className="underline hover:text-[#243B64]">
