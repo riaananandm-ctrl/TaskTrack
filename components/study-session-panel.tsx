@@ -65,6 +65,7 @@ import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { PRIORITY_LABELS, CATEGORY_LABELS, type Priority, type TaskCategory } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { ReplySources, readSources, type ReplySource } from '@/components/reply-sources';
 import { gradeGoalFor, summarise, type GradeGoal } from '@/lib/ib-grades';
 import { listGrades } from '@/lib/ib-data';
 import { format, parseISO, isValid } from 'date-fns';
@@ -85,6 +86,8 @@ interface DisplayMessage {
   content: string;
   mode: StudyMode | null;
   structured: unknown;
+  /** What an AI reply was based on; undefined for older replies. */
+  sources?: ReplySource[];
 }
 
 /** A document attached to this study session for context. */
@@ -211,6 +214,7 @@ function toDisplay(row: StudySessionMessage): DisplayMessage {
     content: displayContent(mode, row.content, Boolean(structured)),
     mode: structured ? mode : null,
     structured: structured ?? undefined,
+    sources: row.role === 'assistant' && Array.isArray(row.sources) ? readSources(row.sources) : undefined,
   };
 }
 
@@ -658,6 +662,7 @@ export function StudySessionPanel({
         messageId?: string | null;
         usage?: { used: number; limit: number; remaining: number } | null;
         error?: { code?: string; message?: string } | string;
+        sources?: unknown;
       };
 
       let data: AssistantData | null = null;
@@ -814,12 +819,14 @@ export function StudySessionPanel({
       // fails the answer stays on screen, so a storage problem never hides a reply
       // the student already used credits on.
       const autoUpdateDoc = Boolean(docStatus?.doc?.autoUpdate);
+      const replySources = readSources(data.sources);
       const finalReply: DisplayMessage = {
         id: tempId,
         role: 'assistant',
         content: rawReply,
         mode: structured ? mode : null,
         structured: structured ?? undefined,
+        sources: replySources,
       };
       setMessages((prev) =>
         prev.some((m) => m.id === tempId)
@@ -842,11 +849,12 @@ export function StudySessionPanel({
             content: rawReply,
             mode,
             structuredData: structured ?? null,
+            sources: replySources,
           });
           setMessages((prev) =>
             prev.map((m) =>
               m.id === tempId
-                ? { ...toDisplay(savedAssistant), structured: structured ?? undefined, mode: structured ? mode : null }
+                ? { ...toDisplay(savedAssistant), structured: structured ?? undefined, mode: structured ? mode : null, sources: replySources }
                 : m
             )
           );
@@ -1421,6 +1429,7 @@ export function StudySessionPanel({
                         onPractice={practiseSession}
                         deckDefaults={{ taskId: task?.id ?? null, sessionId: session.id }}
                       />
+                      {msg.sources && msg.id !== streamingId && <ReplySources sources={msg.sources} />}
                     </div>
                   </div>
                 )

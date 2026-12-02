@@ -40,6 +40,8 @@ export interface StudySessionMessage {
   content: string;
   mode: StudyMode | null;
   structured_data: unknown;
+  /** What an AI reply was based on (null for older replies and the student's own messages). */
+  sources?: unknown;
   created_at: string;
 }
 
@@ -134,7 +136,7 @@ export async function findActiveSessionForTask(taskId: string): Promise<StudySes
 export async function getSessionMessages(sessionId: string): Promise<StudySessionMessage[]> {
   const { data, error } = await supabase
     .from('study_session_messages')
-    .select('id, session_id, user_id, role, content, mode, structured_data, created_at')
+    .select('id, session_id, user_id, role, content, mode, structured_data, sources, created_at')
     .eq('session_id', sessionId)
     .order('created_at', { ascending: true });
   if (error) throw error;
@@ -150,6 +152,7 @@ export async function addMessage(params: {
   content: string;
   mode?: StudyMode | null;
   structuredData?: unknown;
+  sources?: unknown[] | null;
 }): Promise<StudySessionMessage> {
   const { data, error } = await supabase
     .from('study_session_messages')
@@ -159,8 +162,9 @@ export async function addMessage(params: {
       content: params.content,
       mode: params.mode ?? null,
       structured_data: params.structuredData ?? null,
+      sources: params.sources ?? null,
     })
-    .select('id, session_id, user_id, role, content, mode, structured_data, created_at')
+    .select('id, session_id, user_id, role, content, mode, structured_data, sources, created_at')
     .maybeSingle();
   if (error) throw error;
   if (!data) throw new Error('The message could not be saved.');
