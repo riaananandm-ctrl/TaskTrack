@@ -2,6 +2,8 @@
 // The server asks Gemini for strict JSON in these modes; everything here validates
 // the payload before it reaches the UI so malformed data never breaks rendering.
 
+import type { GradeGoal } from '@/lib/ib-grades';
+
 export type StudyMode =
   | 'chat' | 'explain' | 'quiz' | 'flashcards' | 'plan' | 'examples' | 'slides' | 'practice' | 'videos'
   | 'hints' | 'teachback' | 'commandterms' | 'mistakes' | 'speed' | 'memory' | 'debate' | 'essayplan'
@@ -26,7 +28,14 @@ export interface StudyTask {
   dueDate?: string | null;
   estimatedMinutes?: number | null;
   priority?: string | null;
+  /** The student's grade in this subject and the next one up, from their own marks. */
+  gradeGoal?: GradeGoal | null;
 }
+
+/** Task categories that are assessments, where the AI aims at the student's next grade. */
+export const ASSESSMENT_CATEGORIES = new Set([
+  'summative_assessment', 'formative_assessment', 'test', 'quiz', 'final_exam', 'mock_exam',
+]);
 
 /**
  * Full task context forwarded to the Study Session API, so the student never has
@@ -42,6 +51,7 @@ export function toTaskContext(task: StudyTask) {
     dueDate: task.dueDate ?? null,
     estimatedMinutes: task.estimatedMinutes ?? null,
     priority: task.priority ?? null,
+    gradeGoal: task.gradeGoal ?? null,
   };
 }
 

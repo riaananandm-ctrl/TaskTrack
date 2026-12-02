@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import {
   CRITERIA, dpTotal, focusTip, gradeOf, honourRoll, HONOUR_LABEL, HONOUR_LEVELS, HONOUR_SUBJECTS, summarise,
   type Criterion, type GradeEntry, type Programme, type SubjectSummary,
+  type AssessmentType,
 } from '@/lib/ib-grades';
 import { addGrades, deleteGrade, listGrades, localToday } from '@/lib/ib-data';
 
@@ -58,7 +59,7 @@ export function GradesTab({ subjectNames, defaultProgramme = 'MYP' }: { subjectN
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground max-w-xl">
           Add your marks after each assessment. You&rsquo;ll see a predicted grade per subject and the one thing to work on
-          next. Predictions come from your own marks, so treat them as a guide.
+          next. Summatives count 3x a formative, like in the IB. Predictions come from your own marks, so treat them as a guide.
         </p>
         <Button onClick={() => setAdding(true)} className="gap-2">
           <Plus className="w-4 h-4" /> Add marks
@@ -261,6 +262,11 @@ function SubjectCard({ summary, entries, onChanged }: { summary: SubjectSummary;
             <li key={e.id} className="flex items-center gap-2 px-3 py-1.5">
               <span className="w-14 text-muted-foreground">{format(parseISO(e.assessed_on), 'd MMM yy')}</span>
               <span className="flex-1 truncate">{e.assessment || (e.criterion ? `Criterion ${e.criterion}` : 'Grade')}</span>
+              {e.assessment_type && (
+                <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-semibold', e.assessment_type === 'summative' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}>
+                  {e.assessment_type === 'summative' ? 'SA' : 'FA'}
+                </span>
+              )}
               <span className="font-medium">{e.criterion ? `${e.criterion}: ${e.mark}/8` : e.mark}</span>
               <button onClick={() => remove(e.id)} aria-label="Delete this mark" className="tap-target p-1 rounded hover:bg-accent text-muted-foreground hover:text-destructive">
                 <Trash2 className="w-3.5 h-3.5" />
@@ -283,6 +289,7 @@ function AddMarksDialog({
   const [level, setLevel] = useState<'SL' | 'HL'>('SL');
   const [myp, setMyp] = useState<Record<Criterion, string>>({ A: '', B: '', C: '', D: '' });
   const [dp, setDp] = useState('');
+  const [kind, setKind] = useState<AssessmentType | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -292,6 +299,7 @@ function AddMarksDialog({
       setAssessment('');
       setMyp({ A: '', B: '', C: '', D: '' });
       setDp('');
+      setKind(null);
       setDate(localToday());
       setError(null);
     }
@@ -309,6 +317,7 @@ function AddMarksDialog({
   const save = async () => {
     setError(null);
     if (!subject.trim()) return setError('Add the subject.');
+    if (!kind) return setError('Choose whether this was a formative or a summative.');
     let marks: { criterion: Criterion | null; mark: number }[] = [];
     if (programme === 'MYP') {
       for (const c of CRITERIA) {
@@ -326,7 +335,7 @@ function AddMarksDialog({
     }
     setSaving(true);
     try {
-      await addGrades({ subject_name: subject, programme, level: programme === 'DP' ? level : null, assessment, assessed_on: date, marks });
+      await addGrades({ subject_name: subject, programme, level: programme === 'DP' ? level : null, assessment, assessed_on: date, assessment_type: kind, marks });
       onSaved();
       onClose();
     } catch (e) {
@@ -363,6 +372,26 @@ function AddMarksDialog({
             <datalist id="ib-subject-list">
               {subjectNames.map((n) => <option key={n} value={n} />)}
             </datalist>
+          </div>
+          <div className="space-y-1.5">
+            <Label id="ib-kind-label">Formative or summative?</Label>
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-labelledby="ib-kind-label">
+              {(['formative', 'summative'] as AssessmentType[]).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={kind === k}
+                  onClick={() => setKind(k)}
+                  className={cn('rounded-lg border px-3 py-2 text-left text-sm', kind === k ? 'border-primary bg-primary/10 text-primary' : 'border-border hover:bg-accent')}
+                >
+                  <span className="block font-medium">{k === 'formative' ? 'Formative (FA)' : 'Summative (SA)'}</span>
+                  <span className="block text-[11px] text-muted-foreground">
+                    {k === 'formative' ? 'Practice and feedback; counts less' : 'Counts towards your grade; weighs 3x'}
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
           <div className="grid grid-cols-[1fr_auto] gap-2">
             <div className="space-y-1.5">

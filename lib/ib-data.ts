@@ -1,7 +1,7 @@
 'use client';
 
 import { supabase } from '@/lib/supabase/client';
-import type { GradeEntry, Programme, Criterion } from '@/lib/ib-grades';
+import type { AssessmentType, GradeEntry, Programme, Criterion } from '@/lib/ib-grades';
 import { buildRevisionPlan, type PlanExam } from '@/lib/revision-plan';
 import { buildMilestones, PROJECT_LABEL, type ProjectKind } from '@/lib/milestones';
 
@@ -30,7 +30,7 @@ function friendly(error: { message?: string } | null, fallback: string): Error {
 export async function listGrades(): Promise<GradeEntry[]> {
   const { data, error } = await supabase
     .from('ib_grades')
-    .select('id, subject_name, programme, level, assessment, criterion, mark, assessed_on')
+    .select('id, subject_name, programme, level, assessment, criterion, mark, assessed_on, assessment_type')
     .order('assessed_on', { ascending: false })
     .limit(1000);
   if (error) throw friendly(error, 'Your grades could not be loaded.');
@@ -43,6 +43,7 @@ export async function addGrades(rows: {
   level: 'SL' | 'HL' | null;
   assessment: string | null;
   assessed_on: string;
+  assessment_type: AssessmentType;
   marks: { criterion: Criterion | null; mark: number }[];
 }): Promise<void> {
   const insert = rows.marks.map((m) => ({
@@ -51,6 +52,7 @@ export async function addGrades(rows: {
     level: rows.programme === 'DP' ? rows.level : null,
     assessment: rows.assessment?.trim().slice(0, 120) || null,
     assessed_on: rows.assessed_on,
+    assessment_type: rows.assessment_type,
     criterion: m.criterion,
     mark: m.mark,
   }));

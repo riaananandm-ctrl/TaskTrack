@@ -264,6 +264,61 @@ interface TaskContext {
   dueDate?: string | null;
   estimatedMinutes?: number | null;
   priority?: string | null;
+  gradeGoal?: GradeGoal | null;
+}
+
+interface GradeGoal {
+  subject: string;
+  programme: 'MYP' | 'DP';
+  current: number;
+  target: number;
+  weakest: 'A' | 'B' | 'C' | 'D' | null;
+  weakestAverage: number | null;
+}
+
+/** The student's grade goal from the app, checked so a bad value never reaches the prompt. */
+function readGradeGoal(raw: unknown): GradeGoal | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const g = raw as Record<string, unknown>;
+  const current = Number(g.current);
+  if (!Number.isInteger(current) || current < 1 || current > 6) return null;
+  const subject = typeof g.subject === 'string' ? g.subject.replace(/[\r\n]+/g, ' ').trim().slice(0, 60) : '';
+  if (!subject) return null;
+  const programme = g.programme === 'DP' ? 'DP' : 'MYP';
+  const weakest = programme === 'MYP' && typeof g.weakest === 'string' && /^[ABCD]$/.test(g.weakest)
+    ? g.weakest as GradeGoal['weakest'] : null;
+  const avg = Number(g.weakestAverage);
+  const weakestAverage = weakest && Number.isFinite(avg) && avg >= 0 && avg <= 8 ? Math.round(avg * 10) / 10 : null;
+  return { subject, programme, current, target: current + 1, weakest, weakestAverage };
+}
+
+/**
+ * How to use the student's grade in an assessment task. In the IB, final grades are
+ * judged from summative work; formatives are practice and feedback that build
+ * towards it. So a summative is top priority, a formative is the low-stakes place
+ * to fix the weak spot first.
+ */
+function describeGradeGoal(goal: GradeGoal, category: string | null | undefined): string {
+  const summative = category === 'summative_assessment' || category === 'final_exam' || category === 'mock_exam' || category === 'test';
+  const formative = category === 'formative_assessment' || category === 'quiz';
+  const lines = [
+    `Student's current grade in ${goal.subject} (${goal.programme}, from their own marks in TaskTrack): ${goal.current}/7. Goal: a ${goal.target}.`,
+  ];
+  if (goal.weakest) {
+    lines.push(`Their weakest MYP criterion there is ${goal.weakest}${goal.weakestAverage !== null ? ` (averaging ${goal.weakestAverage}/8)` : ''}.`);
+  }
+  lines.push(
+    summative
+      ? 'This is a SUMMATIVE: it counts towards their IB grade, so it is top priority. Focus hard on what moves the mark up a band.'
+      : formative
+        ? 'This is a FORMATIVE: practice and feedback, it counts less, but it is the best low-stakes chance to fix the weak spot before the next summative.'
+        : 'Treat this as a chance to push the grade up.',
+    `In your first reply of the session, say naturally that you'll help them get their ${goal.subject} grade from a ${goal.current} to a ${goal.target}`
+      + ` (e.g. "Let's help you get your ${goal.subject} grade from a ${goal.current} to a ${goal.target}"), then point your help at what separates`
+      + ` a ${goal.current} from a ${goal.target}${goal.weakest ? `, especially criterion ${goal.weakest}` : ''}.`
+      + ' Mention the goal again only when it is useful; never invent marks or grade boundaries.',
+  );
+  return lines.join('\n');
 }
 
 /** Human-readable category, so the model sees "Summative Assessment", not a slug. */
@@ -309,6 +364,8 @@ function describeTask(task: TaskContext | null | undefined): string {
   if (task.dueDate) lines.push(`Due date: ${task.dueDate}`);
   if (task.estimatedMinutes) lines.push(`Estimated duration: ${task.estimatedMinutes} minutes`);
   if (task.priority) lines.push(`Priority: ${task.priority}`);
+  const goal = readGradeGoal(task.gradeGoal);
+  if (goal) lines.push(describeGradeGoal(goal, task.category));
   return lines.join('\n');
 }
 

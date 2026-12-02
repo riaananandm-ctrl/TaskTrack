@@ -2,18 +2,36 @@
  * IB grade maths. Pure functions only, so they can be tested and reused.
  *
  * MYP: each subject has criteria A-D marked 0-8. We average the student's last
- * three marks per criterion, add the four averages (out of 32) and convert with
+ * three marks per criterion (summative marks count 3x a formative one), add the four averages (out of 32) and convert with
  * the standard MYP 1-7 boundaries. If a criterion has no marks yet, the total is
  * scaled up from the criteria that do have marks, and the grade is flagged as an
  * estimate.
  *
  * DP: each assessment is graded 1-7. The prediction is the rounded average of the
- * last three grades for that subject.
+ * last three grades for that subject, with the same summative weighting.
+ *
+ * Why the weighting: in the IB, final grades are judged from summative work.
+ * Formative tasks are practice and feedback, so they nudge the prediction but
+ * never outweigh a summative. Marks with no type are treated as summative.
  *
  * These are guides from the student's own marks, not official predictions.
  */
 
 export type Programme = 'MYP' | 'DP';
+export type AssessmentType = 'formative' | 'summative';
+
+/** How much a mark counts towards the predicted grade. */
+export const ASSESSMENT_WEIGHT: Record<AssessmentType, number> = { summative: 3, formative: 1 };
+
+function weightOf(e: GradeEntry): number {
+  return ASSESSMENT_WEIGHT[e.assessment_type ?? 'summative'];
+}
+
+/** Weighted average of marks (summative 3x formative). */
+function weightedAverage(items: GradeEntry[]): number {
+  const total = items.reduce((s, e) => s + weightOf(e), 0);
+  return total ? items.reduce((s, e) => s + e.mark * weightOf(e), 0) / total : 0;
+}
 export type Criterion = 'A' | 'B' | 'C' | 'D';
 export const CRITERIA: Criterion[] = ['A', 'B', 'C', 'D'];
 
@@ -34,6 +52,7 @@ export interface GradeEntry {
   criterion: Criterion | null;
   mark: number;
   assessed_on: string; // YYYY-MM-DD
+  assessment_type?: AssessmentType | null;
 }
 
 /** MYP boundaries: total out of 32 to a 1-7 grade. */
@@ -91,7 +110,7 @@ export function mypSummary(subject: string, entries: GradeEntry[]): MypSummary {
   const criteria = { A: null, B: null, C: null, D: null } as Record<Criterion, number | null>;
   for (const c of CRITERIA) {
     const recent = entries.filter((e) => e.criterion === c).sort(newestFirst).slice(0, 3);
-    if (recent.length) criteria[c] = round1(recent.reduce((s, e) => s + e.mark, 0) / recent.length);
+    if (recent.length) criteria[c] = round1(weightedAverage(recent));
   }
   const present = CRITERIA.filter((c) => criteria[c] !== null);
   const sum = present.reduce((s, c) => s + (criteria[c] as number), 0);
@@ -115,7 +134,7 @@ export function mypSummary(subject: string, entries: GradeEntry[]): MypSummary {
 export function dpSummary(subject: string, entries: GradeEntry[]): DpSummary {
   const sorted = [...entries].sort(newestFirst);
   const recent = sorted.slice(0, 3);
-  const predicted = recent.length ? Math.round(recent.reduce((s, e) => s + e.mark, 0) / recent.length) : 0;
+  const predicted = recent.length ? Math.round(weightedAverage(recent)) : 0;
   const latest = sorted[0]?.mark ?? 0;
   const prev = sorted[1]?.mark;
   const trend = prev === undefined || prev === latest ? 'flat' : latest > prev ? 'up' : 'down';
@@ -240,4 +259,62 @@ export function honourRoll(grades: number[]): HonourResult {
     : null;
 
   return { counted: counted.length, total, lowest, award, note, next };
+}
+
+// ---------- Grade goal for the study AI ----------
+
+export interface GradeGoal {
+  subject: string;
+  programme: Programme;
+  current: number;
+  target: number;
+  /** MYP only: the weakest criterion and its average out of 8. */
+  weakest: Criterion | null;
+  weakestAverage: number | null;
+}
+
+function firstWord(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').trim().split(/\s+/)[0] ?? '';
+}
+
+/**
+ * Whether a task's subject ("English Language and Literature") matches a grades
+ * subject ("English"): same name, one inside the other, or the same first word
+ * (allowing short forms like "Maths" for "Mathematics").
+ */
+export function sameSubject(a: string, b: string): boolean {
+  const x = a.trim().toLowerCase();
+  const y = b.trim().toLowerCase();
+  if (!x || !y) return false;
+  if (x === y || x.includes(y) || y.includes(x)) return true;
+  const fx = SUBJECT_ALIASES[firstWord(x)] ?? firstWord(x);
+  const fy = SUBJECT_ALIASES[firstWord(y)] ?? firstWord(y);
+  // "Language and Literature" vs "Language Acquisition" share a first word but differ.
+  if (fx.length < 4 || GENERIC_FIRST_WORDS.has(fx)) return false;
+  return fx === fy;
+}
+
+const SUBJECT_ALIASES: Record<string, string> = { maths: 'math', mathematics: 'math', bio: 'biology', chem: 'chemistry', econ: 'economics' };
+const GENERIC_FIRST_WORDS = new Set(['language', 'individuals', 'design', 'arts', 'visual']);
+
+/**
+ * The student's current grade in a task's subject and the next grade up, so the
+ * study AI can say "let's get you from a 6 to a 7". Null when there are no marks
+ * for that subject yet or the grade is already a 7.
+ */
+export function gradeGoalFor(taskSubject: string | null | undefined, summaries: SubjectSummary[]): GradeGoal | null {
+  if (!taskSubject) return null;
+  const match = summaries.find((s) => sameSubject(taskSubject, s.subject));
+  if (!match) return null;
+  const current = gradeOf(match);
+  if (current < 1 || current >= 7) return null;
+  const weakest = match.programme === 'MYP' ? match.weakest : null;
+  return {
+    subject: match.subject,
+    programme: match.programme,
+    current,
+    target: current + 1,
+    weakest,
+    weakestAverage: match.programme === 'MYP' && weakest ? match.criteria[weakest] : null,
+  };
 }

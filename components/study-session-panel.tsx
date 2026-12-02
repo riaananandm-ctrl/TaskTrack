@@ -38,6 +38,7 @@ import {
   MODE_OPTIONS, MODE_SELECT_OPTIONS, MODE_BLURBS, PERSONAS,
   suggestMode, suggestionReason, replyChips,
   toTaskContext,
+  ASSESSMENT_CATEGORIES,
   parseStructuredResult,
   displayContent,
   modeLabel,
@@ -64,6 +65,8 @@ import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { PRIORITY_LABELS, CATEGORY_LABELS, type Priority, type TaskCategory } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { gradeGoalFor, summarise, type GradeGoal } from '@/lib/ib-grades';
+import { listGrades } from '@/lib/ib-data';
 import { format, parseISO, isValid } from 'date-fns';
 import {
   getNextStudySession,
@@ -250,6 +253,7 @@ export function StudySessionPanel({
   const [aiNotice, setAiNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
   const isPro = isPaidPlan(resolvePlan(profile));
+  const [gradeGoal, setGradeGoal] = useState<GradeGoal | null>(null);
   const [status, setStatus] = useState(session.status);
   const [nextSession, setNextSession] = useState<ScheduledStudySession | null>(null);
   const [scheduling, setScheduling] = useState(false);
@@ -312,7 +316,26 @@ export function StudySessionPanel({
     dueDate: task?.due_date ?? null,
     estimatedMinutes: task?.estimated_minutes ?? null,
     priority: task?.priority ?? null,
+    gradeGoal,
   };
+
+  // For an FA, SA, test or exam, aim at the student's next grade in that subject.
+  const goalSubject = task?.subject?.name ?? null;
+  const goalCategory = task?.category ?? null;
+  useEffect(() => {
+    if (!goalSubject || !goalCategory || !ASSESSMENT_CATEGORIES.has(goalCategory)) return;
+    let cancelled = false;
+    listGrades()
+      .then((entries) => {
+        if (!cancelled) setGradeGoal(gradeGoalFor(goalSubject, summarise(entries)));
+      })
+      .catch(() => {
+        // No grades, or they couldn't load: the AI just helps without a grade target.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [goalSubject, goalCategory]);
 
   /**
    * A general chat has no task, so its "task" is what the student has typed so far
