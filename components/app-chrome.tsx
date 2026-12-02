@@ -11,6 +11,7 @@ import { ReminderSoundWatcher } from '@/components/reminder-sound-watcher';
 import { NotificationPrompt } from '@/components/notification-prompt';
 import { TimezoneSync } from '@/components/timezone-sync';
 import { ChristmasMode } from '@/components/christmas-mode';
+import { AdminMessagePopup } from '@/components/admin-message';
 
 /** localStorage key for the remembered desktop sidebar preference. */
 const SIDEBAR_PREF_KEY = 'tasktrack.sidebar.collapsed';
@@ -82,6 +83,7 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
       </div>
       <AccountSheet open={accountOpen} onOpenChange={setAccountOpen} />
       <ChristmasMode />
+      <AdminMessagePopup />
     </>
   );
 }
