@@ -406,6 +406,7 @@ export function PlanView({ data, onPractice }: { data: StudyPlanData; onPractice
           done={doneCount}
           nextIndex={nextUp}
           onPlay={(i) => watch({ ...playlist[i], playlist, index: i })}
+          searches={playlist.map((v) => v.search)}
         />
       )}
 
@@ -579,9 +580,19 @@ export function SlidesView({ data }: { data: SlidesData }) {
 // Video plan: Video 1, Video 2… in the order to watch them, played in the app
 // ---------------------------------------------------------------------------
 
-function VideoPlanBar({ total, done, nextIndex, onPlay }: { total: number; done: number; nextIndex: number; onPlay: (i: number) => void }) {
+function VideoPlanBar({ total, done, nextIndex, onPlay, searches }: {
+  total: number;
+  done: number;
+  nextIndex: number;
+  onPlay: (i: number) => void;
+  /** Topics for the Premium/Max Shorts feed. */
+  searches: string[];
+}) {
   const allDone = done >= total;
+  const paid = usePaidPlan();
+  const [shortsOpen, setShortsOpen] = useState(false);
   return (
+    <div className="space-y-2">
     <div className="flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50/60 p-3 dark:border-red-900/60 dark:bg-red-950/20">
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold">
@@ -603,13 +614,24 @@ function VideoPlanBar({ total, done, nextIndex, onPlay }: { total: number; done:
         {allDone ? 'Watch again' : done === 0 ? 'Start with Video 1' : `Continue: Video ${nextIndex + 1}`}
       </button>
     </div>
+      {paid && searches.length > 0 && (
+        <>
+          <button
+            type="button"
+            onClick={() => setShortsOpen(true)}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-100 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-950/70"
+          >
+            <Smartphone className="h-4 w-4" /> Scroll Shorts on this topic
+          </button>
+          <ShortsFeed open={shortsOpen} onOpenChange={setShortsOpen} searches={searches} />
+        </>
+      )}
+    </div>
   );
 }
 
 export function VideosView({ data }: { data: VideosData }) {
   const watch = useVideoPlayer();
-  const paid = usePaidPlan();
-  const [shortsOpen, setShortsOpen] = useState(false);
   const watched = useWatchedVideos();
   const playlist = data.videos.map((v) => ({ search: videoSearch(v), label: v.title || v.search }));
   const isDone = (v: SuggestedVideo) => watched.has(videoKey(videoSearch(v)));
@@ -622,19 +644,7 @@ export function VideosView({ data }: { data: VideosData }) {
   return (
     <div className="space-y-3">
       {data.summary && <p className="text-sm leading-relaxed">{data.summary}</p>}
-      <VideoPlanBar total={data.videos.length} done={done} nextIndex={nextIndex} onPlay={play} />
-      {paid && (
-        <>
-          <button
-            type="button"
-            onClick={() => setShortsOpen(true)}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-100 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-950/70"
-          >
-            <Smartphone className="h-4 w-4" /> Scroll Shorts on this topic
-          </button>
-          <ShortsFeed open={shortsOpen} onOpenChange={setShortsOpen} searches={shortsSearches} />
-        </>
-      )}
+      <VideoPlanBar total={data.videos.length} done={done} nextIndex={nextIndex} onPlay={play} searches={shortsSearches} />
 
       <ol className="space-y-2">
         {data.videos.map((v, i) => {
