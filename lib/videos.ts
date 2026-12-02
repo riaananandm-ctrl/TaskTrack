@@ -48,7 +48,7 @@ export type ShortsPage =
   | { ok: true; videos: ShortVideo[]; nextPageToken: string | null }
   | { ok: false; reason: 'premium' | 'not_configured' | 'rate_limited' | 'error' };
 
-/** A page of YouTube Shorts for the scrollable feed (Premium and Max; checked on the server). */
+/** A page of YouTube Shorts for the scrollable feed (Max only; checked on the server). */
 export async function findShorts(search: string, pageToken?: string | null): Promise<ShortsPage> {
   try {
     const { data, error } = await supabase.functions.invoke('find-video', {

@@ -5,7 +5,7 @@ import { Check, CheckCircle2, X, ExternalLink, Layers, Loader2, Download, PenLin
 import { downloadSlidesPptx } from '@/lib/export-slides';
 import { cn } from '@/lib/utils';
 import { saveDeck } from '@/lib/spaced-review';
-import { usePaidPlan, useVideoPlayer } from '@/components/video-player';
+import { useMaxPlan, useVideoPlayer } from '@/components/video-player';
 import { ShortsFeed } from '@/components/shorts-feed';
 import { planPlaylist, quizXp, videoSearch, type QuizData, type FlashcardsData, type PlanSession, type StudyPlanData, type SlidesData, type SuggestedVideo, type VideosData } from '@/lib/study-modes';
 import { setVideoWatched, useWatchedVideos, videoKey } from '@/lib/video-progress';
@@ -585,11 +585,11 @@ function VideoPlanBar({ total, done, nextIndex, onPlay, searches }: {
   done: number;
   nextIndex: number;
   onPlay: (i: number) => void;
-  /** Topics for the Premium/Max Shorts feed. */
+  /** Topics for the Max Shorts feed. */
   searches: string[];
 }) {
   const allDone = done >= total;
-  const paid = usePaidPlan();
+  const max = useMaxPlan();
   const [shortsOpen, setShortsOpen] = useState(false);
   return (
     <div className="space-y-2">
@@ -614,7 +614,7 @@ function VideoPlanBar({ total, done, nextIndex, onPlay, searches }: {
         {allDone ? 'Watch again' : done === 0 ? 'Start with Video 1' : `Continue: Video ${nextIndex + 1}`}
       </button>
     </div>
-      {paid && searches.length > 0 && (
+      {max && searches.length > 0 && (
         <>
           <button
             type="button"
@@ -705,7 +705,7 @@ export function VideosView({ data }: { data: VideosData }) {
         })}
       </ol>
       <p className="text-[11px] text-muted-foreground">
-        Videos play right here in TaskTrack, one after another. Videos pass YouTube safe search; Premium and Max can play any video, not just educational ones. When you&rsquo;re done, take a quiz to check you&rsquo;ve got it.
+        Videos play right here in TaskTrack, one after another. Videos pass YouTube safe search. On Free and Premium they&rsquo;re educational videos; Max can play any video. When you&rsquo;re done, take a quiz to check you&rsquo;ve got it.
       </p>
     </div>
   );

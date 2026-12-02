@@ -1115,7 +1115,7 @@ export function StudySessionPanel({
   );
 
   const workspace = (
-    <VideoPlayerProvider paid={isPro}>
+    <VideoPlayerProvider max={resolvePlan(profile) === 'max'}>
     {suggestionOption && (
       <div
         role="dialog"

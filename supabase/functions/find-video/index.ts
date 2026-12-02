@@ -4,12 +4,12 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
  * Finds ONE educational YouTube video for a search, so it can play inside TaskTrack.
  *
  * Only videos that are embeddable, pass YouTube's strict safe search, and sit in the
- * Education (27) or Science & Technology (28) categories are returned. Premium and Max
- * students can play any video (any category, any length); safe search and the
+ * Education (27) or Science & Technology (28) categories are returned (Free and Premium).
+ * Max students can play any video (any category, any length); safe search and the
  * age-restriction check still apply. Results are cached in video_lookup_cache. Needs the YOUTUBE_API_KEY secret; without it the app
  * falls back to opening a YouTube search in a new tab.
  *
- * With { mode: 'shorts' } (Premium and Max only) it returns a page of YouTube Shorts
+ * With { mode: 'shorts' } (Max only) it returns a page of YouTube Shorts
  * for the scrollable Shorts feed, plus a token for the next page. Pages are cached in
  * shorts_lookup_cache.
  */
@@ -138,10 +138,10 @@ Deno.serve(async (req) => {
   if (!userData?.user) return json({ ok: false, error: 'auth' }, 401);
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
 
-  // Premium and Max: no education-only filter. The plan comes from the database, never the request.
+  // Max: no education-only filter, plus the Shorts feed. The plan comes from the database, never the request.
   const { data: access } = await userClient.rpc('get_tool_access');
   const plan = (access as Record<string, unknown> | null)?.plan;
-  const anyVideo = plan === 'pro' || plan === 'max';
+  const anyVideo = plan === 'max';
 
   let search = '';
   let shorts = false;
@@ -156,7 +156,7 @@ Deno.serve(async (req) => {
   }
   const query = search.replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 200);
   if (query.length < 2) return json({ ok: false, error: 'invalid_request' }, 400);
-  // Separate cache entries, so a free-plan "nothing suitable" never blocks a Premium search.
+  // Separate cache entries, so an education-only "nothing suitable" never blocks a Max search.
   const cacheKey = anyVideo ? `any:${query}` : query;
 
   if (shorts) {

@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { embedUrl, findShorts, type ShortVideo } from '@/lib/videos';
 
 /**
- * A vertical, swipeable feed of YouTube Shorts about the session's topics (Premium and Max).
+ * A vertical, swipeable feed of YouTube Shorts about the session's topics (Max only).
  * Only the Short on screen has a player; the rest show a thumbnail. A see-through layer
  * sits over the player so swipes scroll the feed, and a tap pauses or plays.
  */
@@ -140,7 +140,7 @@ export function ShortsFeed({ open, onOpenChange, searches }: {
 
   const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
   const message =
-    error === 'premium' ? 'The Shorts feed is part of Premium and Max.'
+    error === 'premium' ? 'The Shorts feed is part of Max.'
       : error === 'rate_limited' ? 'You’ve watched a lot today! The Shorts feed is back tomorrow.'
         : error === 'not_configured' ? 'In-app videos aren’t switched on yet.'
           : error === 'empty' ? 'Couldn’t find Shorts for this topic.'
