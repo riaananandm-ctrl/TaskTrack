@@ -37,6 +37,8 @@ interface TaskDialogProps {
   task?: Task | null;
   subjects: Subject[];
   defaultDueDate?: string;
+  /** Values to start a new task with (e.g. a revision task sent from Sidekick). */
+  prefill?: { title?: string; description?: string; notes?: string; category?: TaskCategory; due_date?: string } | null;
   onSaved?: () => void;
   onCreated?: (task: { id: string; title: string; subject_id: string | null; due_date: string | null; due_time: string | null }) => void;
 }
@@ -47,6 +49,7 @@ export function TaskDialog({
   task,
   subjects,
   defaultDueDate,
+  prefill,
   onSaved,
   onCreated,
 }: TaskDialogProps) {
@@ -91,22 +94,22 @@ export function TaskDialog({
       });
     } else {
       setFormData({
-        title: '',
+        title: prefill?.title || '',
         subject_id: '',
-        description: '',
-        category: 'homework',
-        due_date: defaultDueDate || '',
+        description: prefill?.description || '',
+        category: prefill?.category || 'homework',
+        due_date: prefill?.due_date || defaultDueDate || '',
         due_time: '',
         priority: 'medium',
         status: 'not_started',
         estimated_minutes: '',
-        notes: '',
+        notes: prefill?.notes || '',
         external_link: '',
       });
     }
     setError(null);
     setPriorityTouched(false);
-  }, [task, open, defaultDueDate]);
+  }, [task, open, defaultDueDate, prefill]);
 
   // New tasks only: existing tasks keep whatever priority they already have.
   const autoPriorityActive = !task && !priorityTouched;

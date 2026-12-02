@@ -59,6 +59,20 @@ export default function TasksPage() {
     fetchData();
   }, [fetchData]);
 
+  // `/app/tasks?new=true` opens a blank task; Sidekick adds title, notes, due
+  // and category so a quiz's revision task arrives filled in (the student saves it).
+  const prefill = useMemo(() => {
+    if (searchParams.get('new') !== 'true') return null;
+    const due = searchParams.get('due') || '';
+    const category = searchParams.get('category') || '';
+    return {
+      title: (searchParams.get('title') || '').slice(0, 200) || undefined,
+      notes: (searchParams.get('notes') || '').slice(0, 2000) || undefined,
+      due_date: /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : undefined,
+      category: Object.prototype.hasOwnProperty.call(CATEGORY_LABELS, category) ? (category as TaskCategory) : undefined,
+    };
+  }, [searchParams]);
+
   useEffect(() => {
     if (searchParams.get('new') === 'true') {
       setEditingTask(null);
@@ -287,6 +301,7 @@ export default function TasksPage() {
         onOpenChange={setDialogOpen}
         task={editingTask}
         subjects={subjects}
+        prefill={editingTask ? null : prefill}
         onSaved={() => fetchData()}
         onCreated={onCreated}
       />
