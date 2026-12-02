@@ -679,7 +679,7 @@ export function VideosView({ data }: { data: VideosData }) {
         })}
       </ol>
       <p className="text-[11px] text-muted-foreground">
-        Videos play right here in TaskTrack, one after another. Only safe-search educational videos are shown. When you&rsquo;re done, take a quiz to check you&rsquo;ve got it.
+        Videos play right here in TaskTrack, one after another. Videos pass YouTube safe search; Premium and Max can play any video, not just educational ones. When you&rsquo;re done, take a quiz to check you&rsquo;ve got it.
       </p>
     </div>
   );

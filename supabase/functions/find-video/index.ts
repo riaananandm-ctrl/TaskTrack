@@ -4,8 +4,9 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
  * Finds ONE educational YouTube video for a search, so it can play inside TaskTrack.
  *
  * Only videos that are embeddable, pass YouTube's strict safe search, and sit in the
- * Education (27) or Science & Technology (28) categories are returned. Results are
- * cached in video_lookup_cache. Needs the YOUTUBE_API_KEY secret; without it the app
+ * Education (27) or Science & Technology (28) categories are returned. Premium and Max
+ * students can play any video (any category, any length); safe search and the
+ * age-restriction check still apply. Results are cached in video_lookup_cache. Needs the YOUTUBE_API_KEY secret; without it the app
  * falls back to opening a YouTube search in a new tab.
  */
 
@@ -50,6 +51,11 @@ Deno.serve(async (req) => {
   if (!userData?.user) return json({ ok: false, error: 'auth' }, 401);
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
 
+  // Premium and Max: no education-only filter. The plan comes from the database, never the request.
+  const { data: access } = await userClient.rpc('get_tool_access');
+  const plan = (access as Record<string, unknown> | null)?.plan;
+  const anyVideo = plan === 'pro' || plan === 'max';
+
   let search = '';
   try {
     const body = await req.json();
@@ -59,12 +65,14 @@ Deno.serve(async (req) => {
   }
   const query = search.replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 200);
   if (query.length < 2) return json({ ok: false, error: 'invalid_request' }, 400);
+  // Separate cache entries, so a free-plan "nothing suitable" never blocks a Premium search.
+  const cacheKey = anyVideo ? `any:${query}` : query;
 
   // Cached answer (including "nothing suitable") for 30 days.
   const { data: cached } = await admin
     .from('video_lookup_cache')
     .select('video_id, title, channel, fetched_at')
-    .eq('query', query)
+    .eq('query', cacheKey)
     .maybeSingle();
   if (cached && Date.now() - new Date(cached.fetched_at).getTime() < CACHE_DAYS * 86_400_000) {
     return cached.video_id
@@ -112,12 +120,14 @@ Deno.serve(async (req) => {
           if (!it) continue;
           const ok = it.status?.embeddable === true
             && it.status?.privacyStatus === 'public'
-            && EDUCATIONAL_CATEGORIES.has(String(it.snippet?.categoryId))
+            && (anyVideo || EDUCATIONAL_CATEGORIES.has(String(it.snippet?.categoryId)))
             && it.contentDetails?.contentRating?.ytRating !== 'ytAgeRestricted'
             && it.snippet?.liveBroadcastContent === 'none'
-            && !/#shorts?\b/i.test(`${it.snippet?.title ?? ''} ${it.snippet?.description ?? ''}`)
-            && durationSeconds(it.contentDetails?.duration) >= MIN_SECONDS
-            && durationSeconds(it.contentDetails?.duration) <= MAX_SECONDS;
+            && (anyVideo || (
+              !/#shorts?\b/i.test(`${it.snippet?.title ?? ''} ${it.snippet?.description ?? ''}`)
+              && durationSeconds(it.contentDetails?.duration) >= MIN_SECONDS
+              && durationSeconds(it.contentDetails?.duration) <= MAX_SECONDS
+            ));
           if (ok) {
             pick = { id, title: String(it.snippet?.title ?? '').slice(0, 200), channel: String(it.snippet?.channelTitle ?? '').slice(0, 100) };
             break;
@@ -126,7 +136,7 @@ Deno.serve(async (req) => {
       }
     }
     await admin.from('video_lookup_cache').upsert({
-      query, video_id: pick?.id ?? null, title: pick?.title ?? null, channel: pick?.channel ?? null, fetched_at: new Date().toISOString(),
+      query: cacheKey, video_id: pick?.id ?? null, title: pick?.title ?? null, channel: pick?.channel ?? null, fetched_at: new Date().toISOString(),
     });
     return pick
       ? json({ ok: true, videoId: pick.id, title: pick.title, channel: pick.channel })
