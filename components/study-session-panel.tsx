@@ -1115,7 +1115,7 @@ export function StudySessionPanel({
   );
 
   const workspace = (
-    <VideoPlayerProvider>
+    <VideoPlayerProvider paid={isPro}>
     {suggestionOption && (
       <div
         role="dialog"

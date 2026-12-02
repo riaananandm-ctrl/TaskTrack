@@ -25,8 +25,15 @@ const PlayerContext = createContext<(r: VideoRequest) => void>((r) => {
 
 const AUTO_NEXT_SECONDS = 5;
 
+// Premium or Max: unlocks extras like the Shorts feed. The server checks again.
+const PaidPlanContext = createContext(false);
+
+export function usePaidPlan() {
+  return useContext(PaidPlanContext);
+}
+
 /** Wrap a page so any "Watch" button can open the in-app player. */
-export function VideoPlayerProvider({ children }: { children: ReactNode }) {
+export function VideoPlayerProvider({ children, paid = false }: { children: ReactNode; paid?: boolean }) {
   const [list, setList] = useState<PlaylistVideo[] | null>(null);
   const [index, setIndex] = useState(0);
   const [result, setResult] = useState<VideoLookup | null>(null);
@@ -129,6 +136,7 @@ export function VideoPlayerProvider({ children }: { children: ReactNode }) {
   const nextItem = hasNext && list ? list[index + 1] : null;
 
   return (
+    <PaidPlanWrap paid={paid}>
     <PlayerContext.Provider value={open}>
       {children}
       <Dialog open={Boolean(list)} onOpenChange={(o) => !o && close()}>
@@ -244,7 +252,12 @@ export function VideoPlayerProvider({ children }: { children: ReactNode }) {
         </DialogContent>
       </Dialog>
     </PlayerContext.Provider>
+    </PaidPlanWrap>
   );
+}
+
+function PaidPlanWrap({ paid, children }: { paid: boolean; children: ReactNode }) {
+  return <PaidPlanContext.Provider value={paid}>{children}</PaidPlanContext.Provider>;
 }
 
 export function useVideoPlayer() {

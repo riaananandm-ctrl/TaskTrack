@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { Check, CheckCircle2, X, ExternalLink, Layers, Loader2, Download, PenLine, PlayCircle } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, CheckCircle2, X, ExternalLink, Layers, Loader2, Download, PenLine, PlayCircle, Smartphone } from 'lucide-react';
 import { downloadSlidesPptx } from '@/lib/export-slides';
 import { cn } from '@/lib/utils';
 import { saveDeck } from '@/lib/spaced-review';
-import { useVideoPlayer } from '@/components/video-player';
+import { usePaidPlan, useVideoPlayer } from '@/components/video-player';
+import { ShortsFeed } from '@/components/shorts-feed';
 import { planPlaylist, quizXp, videoSearch, type QuizData, type FlashcardsData, type PlanSession, type StudyPlanData, type SlidesData, type SuggestedVideo, type VideosData } from '@/lib/study-modes';
 import { setVideoWatched, useWatchedVideos, videoKey } from '@/lib/video-progress';
 
@@ -607,6 +608,8 @@ function VideoPlanBar({ total, done, nextIndex, onPlay }: { total: number; done:
 
 export function VideosView({ data }: { data: VideosData }) {
   const watch = useVideoPlayer();
+  const paid = usePaidPlan();
+  const [shortsOpen, setShortsOpen] = useState(false);
   const watched = useWatchedVideos();
   const playlist = data.videos.map((v) => ({ search: videoSearch(v), label: v.title || v.search }));
   const isDone = (v: SuggestedVideo) => watched.has(videoKey(videoSearch(v)));
@@ -614,11 +617,24 @@ export function VideosView({ data }: { data: VideosData }) {
   const nextIndex = Math.max(0, data.videos.findIndex((v) => !isDone(v)));
   const play = (i: number) => watch({ ...playlist[i], playlist, index: i });
   const hasDays = data.videos.some((v) => v.day);
+  const shortsSearches = useMemo(() => data.videos.map((v) => videoSearch(v)).filter(Boolean), [data.videos]);
 
   return (
     <div className="space-y-3">
       {data.summary && <p className="text-sm leading-relaxed">{data.summary}</p>}
       <VideoPlanBar total={data.videos.length} done={done} nextIndex={nextIndex} onPlay={play} />
+      {paid && (
+        <>
+          <button
+            type="button"
+            onClick={() => setShortsOpen(true)}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-100 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-950/70"
+          >
+            <Smartphone className="h-4 w-4" /> Scroll Shorts on this topic
+          </button>
+          <ShortsFeed open={shortsOpen} onOpenChange={setShortsOpen} searches={shortsSearches} />
+        </>
+      )}
 
       <ol className="space-y-2">
         {data.videos.map((v, i) => {
