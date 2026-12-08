@@ -246,6 +246,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  // A plan change (for example a free upgrade to Max) shows up when the user
+  // comes back to the tab, without a reload. Only the plan fields are read, and
+  // the profile object is replaced only when they actually changed.
+  const lastPlanCheck = useRef(0);
+  useEffect(() => {
+    if (!user) return;
+    const userId = user.id;
+    const check = async () => {
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - lastPlanCheck.current < 30_000) return;
+      lastPlanCheck.current = Date.now();
+      const { data } = await supabase
+        .from('profiles')
+        .select('plan, plan_expires_at')
+        .eq('id', userId)
+        .maybeSingle();
+      if (!data) return;
+      setProfile((current) => {
+        if (!current || current.id !== userId) return current;
+        if (current.plan === data.plan && current.plan_expires_at === data.plan_expires_at) return current;
+        return { ...current, plan: data.plan, plan_expires_at: data.plan_expires_at } as Profile;
+      });
+    };
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
+    return () => {
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('focus', check);
+    };
+  }, [user]);
+
   const signOut = async () => {
     if (user) clearPriorityAlert(user.id);
     await supabase.auth.signOut({ scope: 'local' });
