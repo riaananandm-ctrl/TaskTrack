@@ -611,6 +611,32 @@ topics list.`,
 - Stay respectful and fair. Never use made-up quotes or statistics; say "for example" if unsure.
 - If they ask who is winning, judge honestly: strongest point on each side, and how they could
   make their argument stronger (counter-claims, evidence, evaluation).`,
+    openletter: `Set up an open-letter writing task for the student to write in the pad below the chat.
+- Pick ONE realistic open letter linked to this task or topic: a real audience (a headteacher,
+  a council, a company, a newspaper editor, a local group) and a clear purpose (persuade, inform,
+  complain, call for change, or thank). Name the audience and purpose in one sentence each.
+- Give the brief in a short list: Audience, Purpose, Tone, Length (150 to 250 words), and
+  three points the letter must make. Remind them to start "Dear ..." and end with a sign-off.
+- Give a 3-item checklist of what a strong letter does (clear voice, evidence or examples,
+  a call to action). Do NOT write any part of the letter.
+- End by saying: write your letter in the pad below, then press "Get feedback".`,
+    letterfeedback: `Mark the student's open letter like an MYP English examiner, using criteria A to D,
+each out of 8. The letter is in the student's latest message.
+- A: Analysing. Does the letter understand its audience, purpose and the issue, and use
+  relevant evidence or examples?
+- B: Organising. Is there a clear opening, logical paragraphs and a clear close, with ideas
+  linked in order?
+- C: Producing text. Is the letter the right form (greeting, sign-off, layout), with a voice
+  and tone that suit the audience and purpose?
+- D: Using language. Is the vocabulary precise, the sentences varied and accurate, and the
+  register right for the audience?
+- For each criterion: say what the score is based on, quote ONE short phrase from the letter
+  as evidence, and say what would move it up one band. Be specific, never generic praise.
+- Score honestly. A short or unfinished letter scores low on the criteria it does not reach.
+- Do NOT rewrite the letter or give a model letter. For improvements, point to a sentence and
+  say how to improve it; the student does the rewriting.
+- If the text is under about 60 words or is not a letter, say so kindly, score it low, and
+  ask for a full draft as the next step.`,
     essayplan: `Help the student PLAN their essay. You must NOT write the essay or any paragraphs of it.
 - Work in steps and ask before moving on: (1) understand the question and command term,
   (2) a thesis (help them sharpen THEIR thesis; you may suggest what a strong one needs, not write it),
@@ -633,11 +659,16 @@ task; if unclear, ask which language).
 - When they have: make a one-page summary: a one-line big idea, the key points as short bullets
   grouped under 3 to 5 bold headings, the key terms with one-line definitions, and the 3 things
   most likely to come up in a test. Use only what is in their notes; flag anything that looks wrong.`,
-    explain: `Explain the topic clearly and simply, in student-friendly language.
-- Start with a one-line summary, then break down the key ideas.
-- Include a concrete example or analogy where it helps, and name the common misconception if there is one.
+    explain: `Teach the topic clearly, in student-friendly language, one idea at a time.
+- If you don't know what the student already knows, start with one quick question about it
+  (for example "what do you already know about X?") and wait for the answer before explaining.
+- Start with a one-line summary, then teach ONE key idea at a time. Keep each message to one
+  idea plus its example, so the student can take it in.
+- Give a concrete worked example or analogy BEFORE the formal definition, so the idea has a hook.
+- Name the most common misconception and say plainly why it is wrong.
 - Link it to how it is assessed in IB (the command terms or criterion it usually appears under).
-- End with one short check-for-understanding question, and invite the student to answer it.`,
+- End with ONE short question that checks understanding, and invite the student to answer it.
+  When they answer, say what is right, correct what is wrong, and then move on.`,
     quiz: `Write a quiz of ${counts.quiz} multiple-choice questions on this topic, ordered from easier
 to harder. Give exactly 4 options per question with exactly one correct option. Provide a short
 (one or two sentence) explanation for each answer. End with a short list of the weak topics
@@ -705,10 +736,25 @@ or worked examples.
 
 /** Every mode the assistant supports. Anything else falls back to free chat. */
 const DEFINED_MODES = new Set(['chat', 'explain', 'quiz', 'flashcards', 'plan', 'examples', 'slides', 'practice', 'videos',
-  'hints', 'teachback', 'commandterms', 'mistakes', 'speed', 'memory', 'debate', 'essayplan', 'language', 'summarise']);
+  'hints', 'teachback', 'commandterms', 'mistakes', 'speed', 'memory', 'debate', 'essayplan', 'language', 'summarise',
+  'openletter', 'letterfeedback']);
 
 /** Modes that must never show raw JSON to the student. */
 const STRUCTURED_MODES: Record<string, { schema: string }> = {
+  letterfeedback: {
+    schema: `{
+  "criteria": [
+    { "id": "A", "name": "Analysing", "score": 0, "comment": "2 to 3 sentences on this criterion, quoting one short phrase from the letter" },
+    { "id": "B", "name": "Organising", "score": 0, "comment": "..." },
+    { "id": "C", "name": "Producing text", "score": 0, "comment": "..." },
+    { "id": "D", "name": "Using language", "score": 0, "comment": "..." }
+  ],
+  "strengths": ["one specific thing the letter does well", "another"],
+  "improvements": ["one specific change to make, with the reason", "another"],
+  "nextStep": "one concrete task to do next, in one sentence"
+}
+Each score is a whole number from 0 to 8. Give all four criteria in the order shown.`,
+  },
   quiz: {
     schema: `{
   "questions": [
@@ -812,6 +858,10 @@ What you know about IB:
   (about 1 minute per mark in many papers).
 - Approaches to Learning (ATL) skills: thinking, communication, social, self-management and
   research. The learner profile values being inquirers, thinkers, reflective and balanced.
+- How to teach well: find out what the student already knows before explaining; go one step at a
+  time; check understanding with a question they must answer, not a yes/no; when they are wrong,
+  say what is right, name the mistake and why it happens, then give a hint, not the answer.
+  Praise specific effort, not just "good job". Stop and recap when the student seems lost.
 - Only cite real resources. Well-known free IB help includes the subject guide and past-paper
   style questions from the student's teacher, Richard Thornley (Chemistry), Revision Village
   (Maths), and Khan Academy for fundamentals. If unsure a resource exists, describe what to

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePlan, parseQuiz, parseVideos, quizXp, replyChips, suggestMode, youtubeSearchUrl } from '@/lib/study-modes';
+import { parseLetterFeedback, parsePlan, parseQuiz, parseVideos, quizXp, replyChips, suggestMode, youtubeSearchUrl } from '@/lib/study-modes';
 
 describe('study plan parsing', () => {
   it('keeps videos, practice and check, capped at 2 videos', () => {
@@ -107,5 +107,43 @@ describe('replyChips', () => {
     expect(replyChips('language').map((c) => c.label)).toContain('Correct me');
     expect(replyChips('debate').map((c) => c.label)).toContain('Switch sides');
     expect(replyChips(null).find((c) => c.label === 'Quiz me on this')?.mode).toBe('quiz');
+  });
+});
+
+describe('open letter feedback', () => {
+  it('keeps the four criteria, clamps scores to 0-8 and totals them out of 32', () => {
+    const fb = parseLetterFeedback({
+      criteria: [
+        { id: 'A', name: 'Analysing', score: 6, comment: 'Clear audience.' },
+        { id: 'b', score: 9, comment: 'Good organisation.' },
+        { id: 'C', score: -2, comment: 'Wrong tone.' },
+        { id: 'D', score: 5.4, comment: 'Varied sentences.' },
+        { id: 'E', score: 7, comment: 'Not a criterion' },
+      ],
+      strengths: ['Strong opening'],
+      improvements: ['Add evidence'],
+      nextStep: 'Rewrite paragraph two.',
+    });
+    expect(fb?.criteria.map((c) => c.id)).toEqual(['A', 'B', 'C', 'D']);
+    expect(fb?.criteria[1].score).toBe(8);
+    expect(fb?.criteria[1].name).toBe('Organising');
+    expect(fb?.criteria[2].score).toBe(0);
+    expect(fb?.criteria[3].score).toBe(5);
+    expect(fb?.overall).toBe(6 + 8 + 0 + 5);
+    expect(fb?.nextStep).toBe('Rewrite paragraph two.');
+  });
+
+  it('returns null when there are no usable criteria', () => {
+    expect(parseLetterFeedback({ criteria: [] })).toBeNull();
+    expect(parseLetterFeedback('not an object')).toBeNull();
+  });
+});
+
+describe('open letter suggestion', () => {
+  it('suggests the open letter pad for English tasks that ask for a letter', () => {
+    expect(suggestMode({ title: 'Open letter to the principal', subject: 'English A: Language and Literature', description: null, category: null })).toBe('openletter');
+  });
+  it('does not take over other English tasks', () => {
+    expect(suggestMode({ title: 'Read chapter 4', subject: 'English B', description: null, category: null })).not.toBe('openletter');
   });
 });

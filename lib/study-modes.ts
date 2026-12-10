@@ -7,7 +7,7 @@ import type { GradeGoal } from '@/lib/ib-grades';
 export type StudyMode =
   | 'chat' | 'explain' | 'quiz' | 'flashcards' | 'plan' | 'examples' | 'slides' | 'practice' | 'videos'
   | 'hints' | 'teachback' | 'commandterms' | 'mistakes' | 'speed' | 'memory' | 'debate' | 'essayplan'
-  | 'language' | 'summarise';
+  | 'language' | 'summarise' | 'openletter' | 'letterfeedback';
 
 /** Who the student is talking to. Santa only appears while Christmas mode is on. */
 export type AiPersona = 'friend' | 'teacher' | 'hype' | 'santa';
@@ -121,6 +121,7 @@ export const MODE_OPTIONS: ModeOption[] = [
   { id: 'memory', label: 'Memory tricks', prompt: 'Give me memory tricks to remember this topic.', structured: false },
   { id: 'debate', label: 'Debate me', prompt: 'Debate me on this topic. Take the other side.', structured: false },
   { id: 'essayplan', label: 'Essay planner', prompt: 'Help me plan my essay for this task.', structured: false },
+  { id: 'openletter', label: 'Open letter', prompt: 'Give me an open letter task for this topic, with a clear audience and purpose.', structured: false },
   { id: 'language', label: 'Language partner', prompt: 'Let’s practise this language with a conversation at my level.', structured: false },
   { id: 'summarise', label: 'Summarise my notes', prompt: 'I want to summarise my notes.', structured: false },
 ];
@@ -140,6 +141,7 @@ export const MODE_BLURBS: Partial<Record<StudyMode, string>> = {
   memory: 'Mnemonics and silly stories that make facts stick.',
   debate: 'The AI argues the other side so your argument gets stronger.',
   essayplan: 'Thesis, structure and evidence. You do the writing.',
+  openletter: 'Write a letter in the pad and get it marked against the criteria.',
   language: 'A conversation in the language at your level, with gentle corrections.',
   summarise: 'Paste your notes and get a one-page summary.',
   videos: 'A step-by-step video plan (Video 1, Video 2…) you watch right here.',
@@ -171,11 +173,13 @@ export const MODE_SELECT_OPTIONS: { id: StudyMode; label: string }[] = [
   { id: 'memory', label: 'Memory tricks' },
   { id: 'debate', label: 'Debate me' },
   { id: 'essayplan', label: 'Essay planner' },
+  { id: 'openletter', label: 'Open letter' },
   { id: 'language', label: 'Language partner' },
   { id: 'summarise', label: 'Summarise my notes' },
 ];
 
 export function modeLabel(mode: StudyMode): string {
+  if (mode === 'letterfeedback') return 'Letter feedback';
   return getModeOption(mode)?.label ?? 'TaskTrack AI';
 }
 
@@ -279,6 +283,23 @@ export interface Slide {
   example: string | null;
   /** Speaker notes: what to say or remember for this slide. */
   notes?: string | null;
+}
+
+/** One MYP English criterion, marked 0 to 8 like an examiner would. */
+export interface LetterCriterion {
+  id: 'A' | 'B' | 'C' | 'D';
+  name: string;
+  score: number;
+  comment: string;
+}
+
+/** Marked feedback on a student's open letter. Never a rewritten letter. */
+export interface LetterFeedbackData {
+  criteria: LetterCriterion[];
+  overall: number;
+  strengths: string[];
+  improvements: string[];
+  nextStep: string;
 }
 
 export interface SlidesData {
@@ -414,6 +435,43 @@ export function parseSlides(v: unknown): SlidesData | null {
     : null;
 }
 
+const LETTER_CRITERIA: Record<LetterCriterion['id'], string> = {
+  A: 'Analysing',
+  B: 'Organising',
+  C: 'Producing text',
+  D: 'Using language',
+};
+
+/** Defensive parser for letter feedback: a bad shape returns null, never a broken view. */
+export function parseLetterFeedback(v: unknown): LetterFeedbackData | null {
+  const root = obj(v);
+  if (!root || !Array.isArray(root.criteria)) return null;
+  const criteria: LetterCriterion[] = [];
+  for (const raw of root.criteria) {
+    const c = obj(raw);
+    if (!c) continue;
+    const id = str(c.id).toUpperCase();
+    if (id !== 'A' && id !== 'B' && id !== 'C' && id !== 'D') continue;
+    const score = Math.round(Number(c.score));
+    if (!Number.isFinite(score)) continue;
+    criteria.push({
+      id,
+      name: str(c.name) || LETTER_CRITERIA[id],
+      score: Math.min(8, Math.max(0, score)),
+      comment: str(c.comment),
+    });
+  }
+  if (criteria.length === 0) return null;
+  const overall = criteria.reduce((sum, c) => sum + c.score, 0);
+  return {
+    criteria,
+    overall,
+    strengths: strArray(root.strengths).slice(0, 4),
+    improvements: strArray(root.improvements).slice(0, 4),
+    nextStep: str(root.nextStep),
+  };
+}
+
 /** Parse any structured mode result, returning null when the shape is wrong. */
 export function parseStructuredResult(mode: StudyMode, v: unknown): unknown | null {
   switch (mode) {
@@ -428,6 +486,8 @@ export function parseStructuredResult(mode: StudyMode, v: unknown): unknown | nu
       return parseSlides(v);
     case 'videos':
       return parseVideos(v);
+    case 'letterfeedback':
+      return parseLetterFeedback(v);
     default:
       return null;
   }
@@ -441,6 +501,7 @@ export const STRUCTURED_VIEW_MODES: Set<StudyMode> = new Set<StudyMode>([
   'slides',
   'videos',
   'speed',
+  'letterfeedback',
 ]);
 
 /** True when text is a JSON blob rather than something a student should read. */
@@ -477,6 +538,10 @@ export function quizXp(score: number, total: number): number {
 // ---------------------------------------------------------------------------
 
 const LANGUAGE_WORDS = /\b(spanish|espa[nñ]ol|french|fran[cç]ais|german|deutsch|italian|mandarin|chinese|japanese|korean|hindi|arabic|portuguese|latin|language acquisition|language b|ab initio)\b/i;
+/** English as the subject: English A / Language and Literature, MYP or DP. */
+const ENGLISH_WORDS = /\benglish\b|language (and|&) literature|lang(uage)?\.? ?(&|and) lit/i;
+/** A task that asks for a letter: the open-letter pad is offered for these. */
+const LETTER_WORDS = /\b(open letter|letter|dear (sir|madam|editor|head|mr|ms|mrs|dr))\b/i;
 const ESSAY_WORDS = /\b(essay|commentary|extended essay|ee|tok|written task|literary|analysis|analyse|analyze|report|write[- ]?up|reflection|ia|internal assessment)\b/i;
 const DEBATE_WORDS = /\b(debate|argument|argumentative|persuasive|speech|to what extent|discuss|global politics|ethics|controversy|opinion)\b/i;
 const MEMORY_WORDS = /\b(vocab|vocabulary|definitions?|key terms|memori[sz]e|recall|periodic table|dates|glossary|formulae|formulas)\b/i;
@@ -492,9 +557,15 @@ export function suggestMode(task: Pick<StudyTask, 'title' | 'subject' | 'descrip
   const subject = task.subject ?? '';
   const text = `${task.title ?? ''} ${task.description ?? ''}`.slice(0, 2000);
   const all = `${subject} ${text}`;
-  if (LANGUAGE_WORDS.test(subject) || /\blanguage\b/i.test(subject)) return 'language';
+  // "Language and Literature" is English, not a language to practise in conversation.
+  if ((LANGUAGE_WORDS.test(subject) || /\blanguage\b/i.test(subject)) && !ENGLISH_WORDS.test(subject)) {
+    return 'language';
+  }
   if (DEBATE_WORDS.test(text)) return 'debate';
   if (ESSAY_WORDS.test(text) || task.category === 'project') return 'essayplan';
+  if (ENGLISH_WORDS.test(subject) && LETTER_WORDS.test(`${task.title ?? ''} ${task.description ?? ''}`)) {
+    return 'openletter';
+  }
   if (MEMORY_WORDS.test(all)) return 'memory';
   if (MATHS_WORDS.test(all)) return TEST_WORDS.test(text) ? 'practice' : 'hints';
   if (TEST_WORDS.test(text) || task.category === 'summative_assessment') return 'speed';
@@ -507,6 +578,7 @@ export function suggestionReason(mode: StudyMode, task: Pick<StudyTask, 'subject
   const subject = task.subject?.trim();
   switch (mode) {
     case 'language': return `Practise ${subject || 'the language'} by actually chatting in it.`;
+    case 'openletter': return 'Write a letter in the pad, then get it marked with feedback.';
     case 'debate': return 'This task is about arguing a point. Test yours against the AI.';
     case 'essayplan': return 'Get your thesis and structure sorted before you write.';
     case 'memory': return 'Lots to remember here. Tricks make it stick.';

@@ -8,7 +8,7 @@ import {
   X, Send, Loader2, AlertCircle, Lock, CheckCircle2, RotateCcw,
   ChevronDown, CalendarDays, Clock, CalendarPlus, Paperclip, FileText,
   ShieldAlert, Sparkles, Crown, BookOpen, ListChecks, Presentation,
-  Lightbulb, CalendarRange, MessageSquare, PenLine,
+  Lightbulb, CalendarRange, MessageSquare, PenLine, Mail,
   PlayCircle, ExternalLink, RefreshCw, Brain, Target, Stethoscope, Zap, Puzzle, Scale, NotebookPen, Languages, ScrollText, GraduationCap,
 } from 'lucide-react';
 import { VideoPlayerProvider } from '@/components/video-player';
@@ -51,6 +51,7 @@ import {
   type PlanSession,
   type SlidesData,
   type VideosData,
+  type LetterFeedbackData,
 } from '@/lib/study-modes';
 import {
   addMessage,
@@ -133,6 +134,8 @@ const TOOL_ICONS: Record<StudyMode, ReactNode> = {
   memory: <Puzzle className="w-4 h-4" />,
   debate: <Scale className="w-4 h-4" />,
   essayplan: <NotebookPen className="w-4 h-4" />,
+  openletter: <Mail className="w-4 h-4" />,
+  letterfeedback: <ListChecks className="w-4 h-4" />,
   language: <Languages className="w-4 h-4" />,
   summarise: <ScrollText className="w-4 h-4" />,
 };
@@ -240,6 +243,8 @@ export function StudySessionPanel({
   const [messages, setMessages] = useState<DisplayMessage[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [input, setInput] = useState('');
+  /** The open letter the student is writing in the pad (open-letter mode only). */
+  const [letterDraft, setLetterDraft] = useState('');
   const [loading, setLoading] = useState(false);
   // The reply bubble currently receiving streamed words, if any.
   const [streamingId, setStreamingId] = useState<string | null>(null);
@@ -1507,6 +1512,19 @@ export function StudySessionPanel({
                 </div>
               )}
 
+              {selectedMode === 'openletter' && !limitReached && (
+                <LetterPad
+                  value={letterDraft}
+                  onChange={setLetterDraft}
+                  disabled={loading}
+                  onSubmit={() => {
+                    const text = letterDraft;
+                    setLetterDraft('');
+                    sendMessage(text, 'letterfeedback');
+                  }}
+                />
+              )}
+
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -2051,6 +2069,105 @@ function AiContextDisclosure({
   );
 }
 
+/** A writing pad for an open letter. The student writes here, then gets it marked. */
+function LetterPad({
+  value,
+  onChange,
+  onSubmit,
+  disabled,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  onSubmit: () => void;
+  disabled: boolean;
+}) {
+  const words = value.trim() ? value.trim().split(/\s+/).length : 0;
+  return (
+    <div className="mb-2 rounded-2xl border border-border bg-card p-3 shadow-sm">
+      <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
+        <span className="font-medium text-foreground">Your open letter</span>
+        <span>{words} words · aim for 150 to 250</span>
+      </div>
+      <textarea
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        rows={10}
+        placeholder="Dear …"
+        aria-label="Your open letter"
+        disabled={disabled}
+        className="block w-full resize-y rounded-lg bg-background p-3 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-50"
+      />
+      <div className="mt-2 flex justify-end">
+        <button
+          type="button"
+          onClick={onSubmit}
+          disabled={disabled || words < 20}
+          className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50"
+        >
+          Get feedback
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Marked feedback on an open letter: four criteria scored out of 8, then what to do next. */
+function LetterFeedbackView({ data }: { data: LetterFeedbackData }) {
+  return (
+    <div className="space-y-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-2xl font-semibold">
+          {data.overall}
+          <span className="text-base font-normal text-muted-foreground"> / 32</span>
+        </p>
+        <p className="text-xs text-muted-foreground">Criteria A to D, out of 8 each</p>
+      </div>
+      <ul className="space-y-3">
+        {data.criteria.map((c) => (
+          <li key={c.id} className="rounded-xl border border-border p-3">
+            <div className="flex items-center justify-between text-sm font-medium">
+              <span>
+                {c.id}. {c.name}
+              </span>
+              <span>{c.score}/8</span>
+            </div>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
+              <div className="h-full bg-primary" style={{ width: `${(c.score / 8) * 100}%` }} />
+            </div>
+            {c.comment && <p className="mt-2 text-sm text-muted-foreground">{c.comment}</p>}
+          </li>
+        ))}
+      </ul>
+      {data.strengths.length > 0 && (
+        <div>
+          <p className="text-sm font-semibold">What works</p>
+          <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">
+            {data.strengths.map((s, i) => (
+              <li key={i}>{s}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {data.improvements.length > 0 && (
+        <div>
+          <p className="text-sm font-semibold">To improve</p>
+          <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">
+            {data.improvements.map((s, i) => (
+              <li key={i}>{s}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {data.nextStep && (
+        <p className="rounded-lg bg-accent px-3 py-2 text-sm">
+          <span className="font-semibold">Next step: </span>
+          {data.nextStep}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** Render an assistant message as a structured view when available, else markdown. */
 function StructuredMessage({
   message,
@@ -2086,6 +2203,9 @@ function StructuredMessage({
         {message.mode === 'plan' && <PlanView data={message.structured as StudyPlanData} onPractice={onPractice} />}
         {message.mode === 'slides' && <SlidesView data={message.structured as SlidesData} />}
         {message.mode === 'videos' && <VideosView data={message.structured as VideosData} />}
+        {message.mode === 'letterfeedback' && (
+          <LetterFeedbackView data={message.structured as LetterFeedbackData} />
+        )}
       </div>
     );
   }
