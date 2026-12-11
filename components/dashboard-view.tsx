@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ExamBoostCard } from '@/components/exam-boost-card';
+import { FreeTrialCard } from '@/components/free-trial-card';
 import { Spotlight } from '@/components/fx/spotlight';
 import { Aurora } from '@/components/fx/aurora';
 import {
@@ -256,6 +257,8 @@ export function DashboardView({ data, firstName, onChanged }: DashboardViewProps
           </div>
         </Card>
       )}
+
+      <FreeTrialCard source="dashboard" />
 
       <ExamBoostCard />
 

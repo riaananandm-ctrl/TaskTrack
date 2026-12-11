@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
+import { FreeTrialCard } from '@/components/free-trial-card';
 import { supabase } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -613,6 +614,8 @@ export default function StarterPage() {
 
         {/* ManageBac help dialog */}
         <ManageBacHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
+
+        <FreeTrialCard source="starter" />
 
         {/* Security reassurance */}
         <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
