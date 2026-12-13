@@ -24,6 +24,7 @@ import {
   type CoachTone,
   type TaskDraft,
 } from '@/lib/rewrite-coach';
+import { CleverWidget } from '@/components/clever-widget';
 
 const GOALS: { id: CoachGoal; label: string }[] = [
   { id: 'clarity', label: 'Make it clearer' },
@@ -445,6 +446,8 @@ export default function RewriteCoachPage({ params }: { params: { id: string } })
           </div>
         </div>
       )}
+
+      <CleverWidget />
 
       <p className="flex items-start gap-2 text-xs text-muted-foreground">
         <Info className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
