@@ -389,6 +389,17 @@ export function HomePage() {
                   loading="lazy"
                 />
               </a>
+              <a href="https://peerpush.com/p/tasktrack" target="_blank" rel="noopener" className="mt-3 block w-fit">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="https://peerpush.com/p/tasktrack/badge.png"
+                  alt="TaskTrack on PeerPush"
+                  width={230}
+                  height={65}
+                  loading="lazy"
+                  style={{ width: 230, height: 'auto' }}
+                />
+              </a>
               <p className="mt-3 text-xs text-slate-500">
                 Listed on{' '}
                 <a href="https://twelve.tools" target="_blank" rel="noopener" className="underline hover:text-[#243B64]">
