@@ -30,6 +30,8 @@ export interface PlanEntitlements {
   prioritySupport: boolean;
   /** Whiteboard AI tutor that can see and draw on the board. */
   whiteboardTutor: boolean;
+  /** Live voice call with the AI tutor. */
+  voiceTutor: boolean;
   /** AI Detector without a redeem code. */
   aiDetector: boolean;
   /** Rewrite Coach (the AI rewriter for a student's own draft). */
@@ -54,6 +56,7 @@ const FREE: PlanEntitlements = {
   advancedAnalytics: false,
   prioritySupport: false,
   whiteboardTutor: false,
+  voiceTutor: false,
   aiDetector: false,
   rewriteCoach: false,
 };
@@ -76,6 +79,7 @@ const PRO: PlanEntitlements = {
   advancedAnalytics: true,
   prioritySupport: true,
   whiteboardTutor: true,
+  voiceTutor: true,
   aiDetector: true,
   rewriteCoach: false,
 };

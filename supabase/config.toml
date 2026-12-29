@@ -22,3 +22,6 @@ verify_jwt = false
 
 [functions.doc-diag]
 verify_jwt = false
+
+[functions.voice-tutor]
+verify_jwt = false

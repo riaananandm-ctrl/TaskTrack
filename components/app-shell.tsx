@@ -31,6 +31,7 @@ import {
   HeartHandshake,
   Trophy,
   Bot,
+  Phone,
 } from 'lucide-react';
 import { useNewTaskCount } from '@/lib/new-tasks';
 import { hasUnseenRelease } from '@/lib/whats-new';
@@ -61,6 +62,7 @@ const NAV_GROUPS = [
     label: 'Study',
     items: [
       { href: '/app/ai', label: 'TaskTrack AI', icon: Bot },
+      { href: '/app/tutor', label: 'Voice Tutor', icon: Phone },
       { href: '/app/ib', label: 'IB Hub', icon: Target },
       { href: '/app/cas', label: 'CAS', icon: HeartHandshake },
       { href: '/app/planning', label: 'Planning', icon: CalendarClock },

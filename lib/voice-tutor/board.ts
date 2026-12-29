@@ -1,0 +1,180 @@
+import { evaluate, freeVariables, parse, type Node } from '@/lib/math-expr';
+
+/**
+ * The tutor's whiteboard. The tutor writes short commands in its reply and each one
+ * becomes something on the board:
+ *
+ *   write: x^2 + 3x = 0            the next line of working
+ *   graph: y = x^2 - 4 | -5..5     a real plotted curve (the app does the maths)
+ *   line / arrow / rect / circle / ellipse / text / path     a sketch, on a 100 x 100 area
+ *   clear                          a clean board
+ *
+ * Anything that cannot be understood is skipped, so a slip never breaks the call.
+ */
+export type Colour = 'black' | 'red' | 'blue' | 'green' | 'orange' | 'purple' | 'grey';
+export type Sketch =
+  | { kind: 'line' | 'arrow'; points: [number, number][]; colour: Colour; label?: string }
+  | { kind: 'rect'; x: number; y: number; w: number; h: number; colour: Colour; label?: string; fill?: boolean }
+  | { kind: 'ellipse'; cx: number; cy: number; rx: number; ry: number; colour: Colour; label?: string; fill?: boolean }
+  | { kind: 'text'; x: number; y: number; text: string; colour: Colour }
+  | { kind: 'path'; d: string; colour: Colour; fill?: boolean };
+export interface Graph { label: string; node: Node; across: string; from: number; to: number; low: number; high: number; colour: Colour }
+
+export interface Board {
+  /** Goes up with every change, so each new mark gets its own key and animation. */
+  count: number;
+  writing: { id: number; text: string }[];
+  sketch: (Sketch & { id: number })[];
+  graphs: (Graph & { id: number })[];
+  /** The commands on the board now, sent back so the tutor remembers what it drew. */
+  source: string[];
+}
+export const EMPTY_BOARD: Board = { count: 0, writing: [], sketch: [], graphs: [], source: [] };
+
+const COLOURS = new Set<string>(['black', 'red', 'blue', 'green', 'orange', 'purple', 'grey']);
+const GRAPH_COLOURS: Colour[] = ['blue', 'red', 'green', 'purple'];
+const MAX = { writing: 14, sketch: 80, graphs: 4 };
+export const BOARD_COMMANDS = 'write|show|graph|line|arrow|rect|circle|ellipse|text|path|clear';
+
+const clamp = (n: number, lo: number, hi: number) => Math.min(Math.max(n, lo), hi);
+const numbers = (s: string) => (s.match(/-?\d*\.?\d+/g) ?? []).map((n) => clamp(Number(n), -20, 120));
+
+/** The board after one command, or the same board if the command made no sense. */
+export function draw(board: Board, command: string, args: string): Board {
+  const kind = command.toLowerCase();
+  if (kind === 'clear') return { ...EMPTY_BOARD, count: board.count + 1 };
+  const parts = args.split('|').map((p) => p.trim());
+  const id = board.count + 1;
+  const source = [...board.source, `${kind}: ${args}`].slice(-40);
+
+  if (kind === 'write' || kind === 'show') {
+    const text = args.trim().slice(0, 160);
+    return text ? { ...board, count: id, source, writing: [...board.writing, { id, text }].slice(-MAX.writing) } : board;
+  }
+  if (kind === 'graph') {
+    const graph = readGraph(parts, GRAPH_COLOURS[board.graphs.length % GRAPH_COLOURS.length]);
+    return graph ? { ...board, count: id, source, graphs: [...board.graphs, { ...graph, id }].slice(-MAX.graphs) } : board;
+  }
+  const sketch = readSketch(kind, parts);
+  return sketch ? { ...board, count: id, source, sketch: [...board.sketch, { ...sketch, id }].slice(-MAX.sketch) } : board;
+}
+
+function readSketch(kind: string, parts: string[]): Sketch | null {
+  const extra = parts.slice(1);
+  const colour = (extra.find((p) => COLOURS.has(p.toLowerCase()))?.toLowerCase() ?? 'black') as Colour;
+  const fill = extra.some((p) => p.toLowerCase() === 'fill');
+  const label = extra.find((p) => p && !COLOURS.has(p.toLowerCase()) && p.toLowerCase() !== 'fill')?.slice(0, 60);
+  if (kind === 'path') {
+    const d = parts[0].slice(0, 2000);
+    return /^\s*[Mm][\sMmLlHhVvCcSsQqTtAaZz\d.,+-]*$/.test(d) && /\d/.test(d) ? { kind, d, colour, fill } : null;
+  }
+  const n = numbers(parts[0]);
+  if ((kind === 'line' || kind === 'arrow') && n.length >= 4) {
+    const points: [number, number][] = [];
+    for (let i = 0; i + 1 < n.length && points.length < 100; i += 2) points.push([n[i], n[i + 1]]);
+    return { kind, points, colour, label };
+  }
+  if (kind === 'rect' && n.length >= 4) return { kind, x: n[0], y: n[1], w: Math.abs(n[2]), h: Math.abs(n[3]), colour, label, fill };
+  if (kind === 'circle' && n.length >= 3) return { kind: 'ellipse', cx: n[0], cy: n[1], rx: Math.abs(n[2]), ry: Math.abs(n[2]), colour, label, fill };
+  if (kind === 'ellipse' && n.length >= 4) return { kind, cx: n[0], cy: n[1], rx: Math.abs(n[2]), ry: Math.abs(n[3]), colour, label, fill };
+  if (kind === 'text' && n.length >= 2 && label) return { kind, x: n[0], y: n[1], text: label, colour };
+  return null;
+}
+
+function readRange(s: string | undefined): [number, number] | null {
+  const m = /(-?\d*\.?\d+)\s*(?:\.\.|to)\s*(-?\d*\.?\d+)/.exec(s ?? '');
+  if (!m) return null;
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  return a < b ? [a, b] : null;
+}
+
+function readGraph(parts: string[], colour: Colour): Graph | null {
+  const label = parts[0].slice(0, 80);
+  const expr = label.replace(/^\s*[a-z]\w*\s*(?:\(\s*[a-z]\s*\))?\s*=/i, '')
+    .replace(/²/g, '^2').replace(/³/g, '^3').replace(/[−–]/g, '-').replace(/[×·]/g, '*').replace(/÷/g, '/').replace(/π/g, 'pi').replace(/√\s*\(/g, 'sqrt(').replace(/√\s*(\w+)/g, 'sqrt($1)');
+  try {
+    const node = parse(expr);
+    // Any one letter can run along the bottom: x, or t in "v = 3t".
+    const letters = Array.from(freeVariables(node)).filter((v) => !['e', 'pi'].includes(v.toLowerCase()));
+    if (letters.length > 1) return null;
+    const across = letters[0] ?? 'x';
+    const [from, to] = readRange(parts[1]) ?? [-6, 6];
+    const ys = samplePoints(node, across, from, to).map((p) => p[1]).filter(Number.isFinite).sort((a, b) => a - b);
+    if (ys.length < 2) return null;
+    let [low, high] = readRange(parts[2]) ?? [ys[Math.floor(ys.length * 0.03)], ys[Math.ceil(ys.length * 0.97) - 1]];
+    if (high - low < 1e-6) { low -= 1; high += 1; }
+    if (!parts[2]) { const pad = (high - low) * 0.12; low = Math.min(low - pad, 0); high = Math.max(high + pad, 0); }
+    return { label, node, across, from, to, low, high, colour };
+  } catch {
+    return null;
+  }
+}
+
+function samplePoints(node: Node, across: string, from: number, to: number, count = 240): [number, number][] {
+  return Array.from({ length: count + 1 }, (_, i) => {
+    const x = from + ((to - from) * i) / count;
+    let y = NaN;
+    try { y = evaluate(node, { get: (name) => (name === across ? x : undefined) }); } catch { /* no value here, such as 1/0 */ }
+    return [x, y] as [number, number];
+  });
+}
+
+/** One set of axes that fits every graph on the board. */
+export function graphFrame(graphs: Graph[]) {
+  return {
+    from: Math.min(...graphs.map((g) => g.from)), to: Math.max(...graphs.map((g) => g.to)),
+    low: Math.min(...graphs.map((g) => g.low)), high: Math.max(...graphs.map((g) => g.high)),
+  };
+}
+
+/** The curve as an SVG path on a 100 x 100 area, broken where it shoots off or has no value. */
+export function curvePath(g: Graph, f: ReturnType<typeof graphFrame>): string {
+  let d = '';
+  let pen = false;
+  let last = 0;
+  const tall = f.high - f.low;
+  for (const [x, y] of samplePoints(g.node, g.across, g.from, g.to)) {
+    const off = !Number.isFinite(y) || y > f.high + tall || y < f.low - tall;
+    if (off || (pen && Math.abs(y - last) > tall * 1.5)) { pen = false; if (off) continue; }
+    d += `${pen ? 'L' : 'M'}${(((x - f.from) / (f.to - f.from)) * 100).toFixed(2)} ${(100 - ((y - f.low) / tall) * 100).toFixed(2)}`;
+    pen = true;
+    last = y;
+  }
+  return d;
+}
+
+/** Round numbers for the axis, about five of them. */
+export function ticks(from: number, to: number): number[] {
+  const raw = (to - from) / 5;
+  const size = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map((m) => m * size).find((s) => s >= raw * 0.8) ?? raw;
+  const out: number[] = [];
+  for (let v = Math.ceil(from / step) * step; v <= to + step * 1e-6; v += step) out.push(Number(v.toFixed(6)) || 0);
+  return out;
+}
+
+/** Splits "x^2 + H_2O" into normal, raised and lowered pieces, with neat symbols. */
+export function mathPieces(text: string): { text: string; as: 'normal' | 'sup' | 'sub' }[] {
+  const neat = text.replace(/\bsqrt\s*\(/g, '√(').replace(/<=/g, '≤').replace(/>=/g, '≥').replace(/!=/g, '≠').replace(/->/g, '→')
+    .replace(/(\S)\s\*\s(\S)/g, '$1 × $2').replace(/(\d)\*(?=[\w(])/g, '$1').replace(/(?<=^|\s)-(?=[\d\w(])/g, '−').replace(/ - /g, ' − ');
+  const out: { text: string; as: 'normal' | 'sup' | 'sub' }[] = [];
+  const re = /([\^_])(?:\(([^()]*)\)|\{([^{}]*)\}|([−-]?[A-Za-z0-9.]+))/g;
+  let at = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(neat))) {
+    if (m.index > at) out.push({ text: neat.slice(at, m.index), as: 'normal' });
+    // "x_1y" lowers only the 1; "x^10" raises both digits.
+    let piece = m[2] ?? m[3] ?? m[4];
+    let end = m.index + m[0].length;
+    if (m[4]) {
+      const keep = /^[−-]?(?:\d+(?:\.\d+)?|[A-Za-z])/.exec(piece)?.[0] ?? piece;
+      end -= piece.length - keep.length;
+      piece = keep;
+    }
+    out.push({ text: piece, as: m[1] === '^' ? 'sup' : 'sub' });
+    at = end;
+    re.lastIndex = end;
+  }
+  if (at < neat.length) out.push({ text: neat.slice(at), as: 'normal' });
+  return out;
+}

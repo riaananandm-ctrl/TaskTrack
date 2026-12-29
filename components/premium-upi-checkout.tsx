@@ -40,7 +40,7 @@ const ERRORS: Record<string, string> = {
 
 const OPTION_POINTS: Record<CheckoutOption['id'], string> = {
   pro_month: '500 AI credits, every study tool. Good for exam month',
-  pro: '500 AI credits a month, whiteboard tutor, AI Detector',
+  pro: '500 AI credits a month, Voice Tutor, whiteboard tutor, AI Detector',
   max: '1,000 AI credits a month, plus Rewrite Coach',
 };
 

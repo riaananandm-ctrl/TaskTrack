@@ -280,6 +280,7 @@ export function HomePage() {
                   {[
                     'Everything in Free',
                     '500 AI credits a month',
+                    'Voice Tutor: call an AI tutor that talks, draws and quizzes you',
                     'AI whiteboard tutor that sees and marks up your drawing',
                     'AI Detector',
                     'Unlimited tasks and reminders',

@@ -7,7 +7,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy Policy"
-      updated="17 November 2026"
+      updated="29 December 2026"
       intro={
         <p>
           This explains, in plain English, what TaskTrack collects, why, who helps us run it, and the choices you have.
@@ -102,15 +102,25 @@ export default function PrivacyPage() {
             <strong>Vercel</strong>: hosts the website.
           </li>
           <li>
-            <strong>Groq</strong>: runs the AI models behind study sessions, the AI Grader and the Group Study AI. Only
-            the text needed to answer your request is sent.
+            <strong>Groq</strong>: runs the AI models behind study sessions, the AI Grader, the Group Study AI and
+            the Voice Tutor. Only what is needed to answer your request is sent. On a Voice Tutor call, that includes
+            short recordings of what you say, so they can be turned into text. TaskTrack doesn&rsquo;t save the
+            recordings or the conversation.
           </li>
           <li>
-            <strong>Google</strong>: only if you choose “Continue with Google”.
+            <strong>Google</strong>: if you choose “Continue with Google”. Google&rsquo;s AI models also answer some AI
+            requests, for example when Groq is busy. Voice Tutor recordings are never sent to Google, only the text.
           </li>
           <li>
             <strong>ManageBac (Faria Education Group)</strong>: only if you connect your calendar link; we read the
             feed your school publishes for you.
+          </li>
+          <li>
+            <strong>Hugging Face and jsDelivr</strong>: only if you start a Voice Tutor call. Your browser downloads the
+            tutor’s voice from them, so they see your IP address, but nothing you say or type.
+          </li>
+          <li>
+            <strong>YouTube</strong>: only if a study video opens. It plays in YouTube’s privacy-enhanced player.
           </li>
           <li>
             <strong>Your browser’s push service</strong> (for example Google or Apple): only if you turn on

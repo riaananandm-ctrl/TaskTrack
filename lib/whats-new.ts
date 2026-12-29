@@ -21,6 +21,24 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    id: '2026-12-29-voice-tutor',
+    date: '2026-12-29',
+    title: 'Call your tutor',
+    items: [
+      {
+        title: 'Voice Tutor',
+        description: 'Talk to an AI tutor out loud. It explains on a whiteboard, asks you questions and finds videos, and you can interrupt it whenever you like. For Premium and Max.',
+        href: '/app/tutor',
+        tag: 'Beta',
+      },
+      {
+        title: 'Light mode by default',
+        description: 'TaskTrack now opens in light mode. If you picked a theme before, it stays as you set it.',
+        href: '/app/settings',
+      },
+    ],
+  },
+  {
     id: '2026-11-29-price-drop',
     date: '2026-11-29',
     title: 'Premium is now ₹399',

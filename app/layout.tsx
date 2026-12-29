@@ -52,7 +52,7 @@ export const metadata: Metadata = {
  * Runs before the page paints so the saved theme is applied with no flash of the
  * wrong colours. Kept tiny and dependency-free.
  */
-const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('tasktrack-theme')||'system';var d=t==='dark'||(t==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);document.documentElement.style.colorScheme=d?'dark':'light';}catch(e){}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('tasktrack-theme')||'light';var d=t==='dark'||(t==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);document.documentElement.style.colorScheme=d?'dark':'light';}catch(e){}})();`;
 
 export default function RootLayout({
   children,

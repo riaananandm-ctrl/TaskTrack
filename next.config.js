@@ -49,8 +49,8 @@ const nextConfig = {
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           // Other sites only learn that a visitor came from TaskTrack, not which page.
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-          // TaskTrack uses none of these device features.
-          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=()' },
+          // Only the voice tutor uses the microphone, and only after the student allows it.
+          { key: 'Permissions-Policy', value: 'camera=(), microphone=(self), geolocation=(), payment=()' },
         ],
       },
     ];
