@@ -32,6 +32,21 @@ export interface Board {
 export const EMPTY_BOARD: Board = { count: 0, writing: [], sketch: [], graphs: [], source: [] };
 
 const COLOURS = new Set<string>(['black', 'red', 'blue', 'green', 'orange', 'purple', 'grey']);
+/** Colours the tutor reaches for that we don't have, matched to the nearest pen. */
+const NEAREST: [RegExp, Colour][] = [
+  [/white|gr[ae]y|silver/, 'grey'], [/yellow|gold|brown|amber|orange|beige|tan$/, 'orange'], [/pink|crimson|maroon|red$/, 'red'],
+  [/violet|magenta|lavender|indigo|purple/, 'purple'], [/cyan|teal|navy|turquoise|aqua|blue/, 'blue'], [/lime|olive|green/, 'green'], [/black/, 'black'],
+];
+function readColour(word: string): Colour | null {
+  const w = word.toLowerCase();
+  if (COLOURS.has(w)) return w as Colour;
+  if (/^#[0-9a-f]{3,8}$/.test(w)) return 'black';
+  // One plain colour word only ("lightgreen", "light green"), so "red blood cell" stays a label.
+  if (!/^(?:(?:light|dark|pale|deep|bright|sky)[ -]?)?[a-z]+$/.test(w)) return null;
+  const name = w.replace(/^(?:light|dark|pale|deep|bright|sky)[ -]?/, '');
+  return /^(?:white|gray|silver|yellow|gold|brown|amber|beige|tan|pink|crimson|maroon|violet|magenta|lavender|indigo|cyan|teal|navy|turquoise|aqua|lime|olive|black|red|blue|green|orange|purple|grey)$/.test(name)
+    ? NEAREST.find(([re]) => re.test(name))?.[1] ?? null : null;
+}
 const GRAPH_COLOURS: Colour[] = ['blue', 'red', 'green', 'purple'];
 const MAX = { writing: 14, sketch: 80, graphs: 4 };
 export const BOARD_COMMANDS = 'write|show|graph|line|arrow|rect|circle|ellipse|text|path|clear';
@@ -56,14 +71,17 @@ export function draw(board: Board, command: string, args: string): Board {
     return graph ? { ...board, count: id, source, graphs: [...board.graphs, { ...graph, id }].slice(-MAX.graphs) } : board;
   }
   const sketch = readSketch(kind, parts);
+  // "text: … | Nucleus" after a circle already labelled nucleus would write it twice.
+  if (sketch?.kind === 'text' && board.sketch.some((s) => labelOf(s)?.toLowerCase() === sketch.text.toLowerCase())) return board;
   return sketch ? { ...board, count: id, source, sketch: [...board.sketch, { ...sketch, id }].slice(-MAX.sketch) } : board;
 }
 
 function readSketch(kind: string, parts: string[]): Sketch | null {
   const extra = parts.slice(1);
-  const colour = (extra.find((p) => COLOURS.has(p.toLowerCase()))?.toLowerCase() ?? 'black') as Colour;
+  const only = kind === 'text' && extra.length === 1;
+  const colour = (only ? null : extra.map(readColour).find(Boolean)) ?? 'black';
   const fill = extra.some((p) => p.toLowerCase() === 'fill');
-  const label = extra.find((p) => p && !COLOURS.has(p.toLowerCase()) && p.toLowerCase() !== 'fill')?.slice(0, 60);
+  const label = extra.find((p) => p && (only || !readColour(p)) && p.toLowerCase() !== 'fill')?.slice(0, 60);
   if (kind === 'path') {
     const d = parts[0].slice(0, 2000);
     return /^\s*[Mm][\sMmLlHhVvCcSsQqTtAaZz\d.,+-]*$/.test(d) && /\d/.test(d) ? { kind, d, colour, fill } : null;
@@ -117,6 +135,42 @@ function samplePoints(node: Node, across: string, from: number, to: number, coun
     try { y = evaluate(node, { get: (name) => (name === across ? x : undefined) }); } catch { /* no value here, such as 1/0 */ }
     return [x, y] as [number, number];
   });
+}
+
+const labelOf = (s: Sketch) => (s.kind === 'text' ? s.text : s.kind === 'path' ? undefined : s.label);
+
+export interface Label { text: string; x: number; y: number; size: number }
+
+/** Where each label goes: in or beside its shape, then nudged until it touches no other label. */
+export function placeLabels(sketch: (Sketch & { id: number })[]): Map<number, Label> {
+  const placed: { x: number; y: number; half: number; size: number }[] = [];
+  const out = new Map<number, Label>();
+  for (const s of sketch) {
+    const text = labelOf(s);
+    if (!text) continue;
+    let [x, y, room] = [50, 50, 100];
+    if (s.kind === 'text') [x, y] = [s.x, s.y];
+    else if (s.kind === 'rect') {
+      // Big shapes hold other things, so their label goes near the top.
+      [x, y, room] = [s.x + s.w / 2, s.w > 34 && s.h > 34 ? s.y + 5 : s.y + s.h / 2, s.w - 2];
+    } else if (s.kind === 'ellipse') {
+      const inside = s.rx * 2 > text.length * 2.6 && s.ry > 3;
+      [x, y, room] = [s.cx, !inside ? s.cy + s.ry + 4 : s.ry > 17 ? s.cy - s.ry * 0.72 : s.cy, inside ? s.rx * 2 - 2 : 100];
+    } else if (s.kind !== 'path') {
+      const [a, b] = [s.points[0], s.points[s.points.length - 1]];
+      const steep = Math.abs(b[1] - a[1]) > Math.abs(b[0] - a[0]);
+      [x, y] = [(a[0] + b[0]) / 2 + (steep ? 3 + text.length * 1.4 : 0), (a[1] + b[1]) / 2 - (steep ? 0 : 4)];
+    }
+    const size = Math.max(Math.min(5, (room * 1.6) / text.length, 180 / text.length), 2.6);
+    const half = text.length * size * 0.28;
+    x = clamp(x, Math.min(half - 3, 50), Math.max(103 - half, 50));
+    y = clamp(y, 1, 102);
+    const free = (yy: number) => yy >= 0 && yy <= 103 && placed.every((p) => Math.abs(p.x - x) > p.half + half || Math.abs(p.y - yy) > (p.size + size) * 0.58);
+    const move = [0, 6, -6, 12, -12, 18, -18, 24, -24].find((d) => free(y + d)) ?? 0;
+    placed.push({ x, y: y + move, half, size });
+    out.set(s.id, { text, x, y: y + move, size });
+  }
+  return out;
 }
 
 /** One set of axes that fits every graph on the board. */

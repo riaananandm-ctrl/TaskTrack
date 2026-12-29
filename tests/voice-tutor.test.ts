@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { heardPart, ReplyReader, toWav } from '@/lib/voice-tutor/reply';
 import { cleanHeard, cleanHistory, isEcho, isListeningNoise, systemPrompt, toMessages } from '../supabase/functions/voice-tutor/rules';
-import { curvePath, draw, EMPTY_BOARD, graphFrame, mathPieces, ticks } from '@/lib/voice-tutor/board';
+import { curvePath, draw, EMPTY_BOARD, graphFrame, mathPieces, placeLabels, ticks } from '@/lib/voice-tutor/board';
 import { getEntitlements } from '@/lib/entitlements';
 import { phonemize, normalize, setLexicon } from '../public/voice/kokoro-g2p.js';
 import { isBroken, polish } from '../public/voice/polish.js';
@@ -42,6 +42,12 @@ describe('whiteboard', () => {
   it('keeps drawings in step with the words around them', () => {
     expect(stream('First, the setup.\n[[write: 2x = 6]]\nNow halve it.\n[[clear]]').map((p) => p.type)).toEqual(['say', 'draw', 'say', 'draw']);
   });
+  it('never reads stage directions out', () => {
+    const said = (t: string) => stream(t).flatMap((p) => (p.type === 'say' ? [p.text] : [])).join(' ');
+    expect(said('What is the derivative of 2x?\n\n(Wait for you to answer.)')).toBe('What is the derivative of 2x?');
+    expect(said('What multiplies to 6? (Give it a try.) Go on.')).toBe('What multiplies to 6? Go on.');
+    expect(said('Molar mass (about 18 grams) matters.')).toBe('Molar mass (about 18 grams) matters.');
+  });
   it('plots functions exactly', () => {
     const b = on(['graph', 'y = x² - 4 | -5..5'], ['graph', 'f(x) = 1/x | -5..5 | -6..6']);
     expect(b.graphs).toHaveLength(2);
@@ -61,6 +67,19 @@ describe('whiteboard', () => {
     const b = on(['arrow', '50,50 50,20 | red | lift'], ['circle', '50,50 12 | nucleus | fill | green'], ['text', '50,95 | plant cell'], ['path', 'M10 50 C30 10 70 90 90 50 | purple']);
     expect(b.sketch.map((s) => [s.kind, s.colour])).toEqual([['arrow', 'red'], ['ellipse', 'green'], ['text', 'black'], ['path', 'purple']]);
     expect(b.sketch[1]).toMatchObject({ label: 'nucleus', fill: true, rx: 12 });
+  });
+  it('copes with a real reply from the tutor: odd colours, double labels, crowding', () => {
+    const b = on(['rect', '10,20 80,60 | green | cell wall'], ['rect', '15,25 70,50 | white | fill | cell membrane'],
+      ['ellipse', '45,45 30,20 | lightgreen | fill | vacuole'], ['circle', '45,45 10 | yellow | fill | nucleus'],
+      ['text', '45,30 | Nucleus'], ['text', '20,40 | Cytoplasm'], ['text', '5,10 | Cell wall'], ['line', '0,0 9,9 | red blood cell']);
+    expect(b.sketch.map((s) => s.colour)).toEqual(['green', 'grey', 'green', 'orange', 'black', 'black']);
+    const labels = Array.from(placeLabels(b.sketch).values());
+    expect(labels.map((l) => l.text)).toEqual(['cell wall', 'cell membrane', 'vacuole', 'nucleus', 'Cytoplasm', 'red blood cell']);
+    for (const a of labels) for (const c of labels) {
+      if (a === c) continue;
+      const apartX = Math.abs(a.x - c.x) > (a.text.length * a.size + c.text.length * c.size) * 0.27;
+      expect(apartX || Math.abs(a.y - c.y) > (a.size + c.size) / 2).toBe(true);
+    }
   });
   it('skips nonsense instead of breaking', () => {
     const b = on(['graph', 'y = import(x)'], ['graph', 'y = a*x + b*x'], ['circle', 'big'], ['path', 'M0 0 url(x)'], ['text', '5,5'], ['rect', '']);

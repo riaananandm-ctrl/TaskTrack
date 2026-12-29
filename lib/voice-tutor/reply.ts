@@ -10,6 +10,9 @@ export type ReplyPart =
   | { type: 'draw'; command: string; args: string }
   | { type: 'video'; query: string };
 
+/** Stage directions such as "(Wait for you to answer.)", which must never be read out. */
+const ASIDE = /\(\s*(?:I.ll |I will )?(?:wait|paus|smil|laugh|chuckl|nod|sigh|point|draw|give it a (?:try|go)|take your time)[^()]*(?:\)|$)|^\s*\)/gi;
+
 const DRAWS = new RegExp(`^(?:${BOARD_COMMANDS})$`);
 
 /** The first sentence may start at a comma once this long, so there is less waiting. */
@@ -96,7 +99,7 @@ function sentenceEnd(s: string, complete: boolean, spoke: boolean): number {
 }
 
 function tidy(text: string): string {
-  return text.replace(/\*+|`+|^#+\s*/gm, '').replace(/^\s*[-•]\s+/, '').replace(/\s+/g, ' ').trim();
+  return text.replace(ASIDE, '').replace(/\*+|`+|^#+\s*/gm, '').replace(/^\s*[-•]\s+/, '').replace(/\s+/g, ' ').trim();
 }
 
 /** The part of a sentence that was heard when it stopped after `fraction` of its length. */

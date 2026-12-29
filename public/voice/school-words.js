@@ -50,6 +50,12 @@ export function sayForSchool(text) {
   return String(text)
     // é -> e, ö -> o, so names keep all their letters.
     .replace(/[\u00C0-\u017F]/g, (c) => c.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))
+    // Written maths, in case the tutor uses symbols: x^2, 10^-3, (x - 2)(x - 3), 2(x + 1), -5.
+    .replace(/\u2011/g, '-').replace(/\^\(?2\)?(?!\d)/g, '²').replace(/\^\(?3\)?(?!\d)/g, '³')
+    .replace(/\^\(?([-−–]?)([\da-z]+)\)?/gi, (_, minus, p) => ` to the power of ${minus ? 'minus ' : ''}${p}`)
+    .replace(/(?<=[\d²³)])\s?\((?=[^()]*[a-z][^()]*[-−–+]|[^()]*[-−–+][^()]*[a-z])/g, ' times (')
+    .replace(/√\s?/g, 'the square root of ').replace(/\s?×\s?/g, ' times ').replace(/\s?÷\s?/g, ' divided by ')
+    .replace(/\s?≤\s?/g, ' is less than or equal to ').replace(/\s?≥\s?/g, ' is greater than or equal to ').replace(/\s?≠\s?/g, ' is not equal to ')
     .replace(/\bWorld War I(I?)\b/g, (_, two) => `World War ${two ? 'two' : 'one'}`)
     .replace(/\bF\s?=\s?ma\b/g, 'F = m ay')
     .replace(/(\d)a\b/g, '$1 ay').replace(/\ba(?=[²³]|\s?=)/g, 'ay').replace(/(?<=[a-z\d,] )A(?=[\s,.;:!?)]|$)/g, 'ay')
@@ -70,6 +76,7 @@ export function sayForSchool(text) {
     .replace(/\bsin(?=\s?[(θx\d])/g, 'sine ').replace(/\bcos(?=\s?[(θx\d])/g, 'cosine ').replace(/\btan(?=\s?[(θx\d])/g, 'tangent ').replace(/\bln(?=\s?[(x\d])/g, 'natural log of ')
     .replace(/\b([fgh])\(([a-z])\)/g, '$1 of $2')
     .replace(/(\d|[a-z²³)]) [-−–] (?=[\d(]|[a-z]\b)/g, '$1 minus ')
+    .replace(/(^|[\s(=,])[-−–](?=\d|[a-z]\b)/g, '$1minus ')
     .replace(/\bpH\b/g, 'P H').replace(/\bLe Chatelier/g, 'luh Chatelier').replace(/\bde Broglie/gi, 'duh Broglie')
     .replace(/[αβγδελμρσΣφωΩτ∞∫∝∴⇌⋅·∈<>]/g, (c) => ` ${GREEK[c]} `)
     .replace(/ {2,}/g, ' ').trim();

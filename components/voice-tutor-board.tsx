@@ -1,6 +1,6 @@
 'use client';
 
-import { curvePath, graphFrame, mathPieces, ticks, type Board, type Colour, type Sketch } from '@/lib/voice-tutor/board';
+import { curvePath, graphFrame, mathPieces, placeLabels, ticks, type Board, type Colour, type Label, type Sketch } from '@/lib/voice-tutor/board';
 
 /** The tutor's whiteboard: lines of working, real graphs, and sketches. */
 
@@ -18,6 +18,7 @@ const MOTION = `
 
 export function TutorBoard({ board }: { board: Board }) {
   const pictures = board.sketch.length > 0 || board.graphs.length > 0;
+  const labels = placeLabels(board.sketch);
   const empty = !pictures && board.writing.length === 0;
   return (
     <div className="flex min-h-[16rem] lg:min-h-[28rem] w-full flex-col gap-4 rounded-xl border border-slate-200 bg-white p-5 text-[#1F3354] md:flex-row" aria-label="Whiteboard" role="region">
@@ -43,6 +44,8 @@ export function TutorBoard({ board }: { board: Board }) {
                 ))}
               </defs>
               {board.sketch.map((s) => <Mark key={s.id} s={s} />)}
+              {/* Labels go last, so a shape drawn later never covers one. */}
+              {board.sketch.map((s) => labels.has(s.id) && <Words key={`t${s.id}`} label={labels.get(s.id)!} colour={s.colour} />)}
             </svg>
           )}
         </div>
@@ -62,13 +65,10 @@ export function MathText({ text }: { text: string }) {
 /** White outline behind words, so a label stays readable on top of a line. */
 const HALO = { paintOrder: 'stroke', stroke: '#fff', strokeWidth: 1.4, strokeLinejoin: 'round' } as const;
 
-function Words({ x, y, colour, room = 100, children }: { x: number; y: number; colour: Colour; room?: number; children: string }) {
-  // Long labels shrink to the room they have, and labels near an edge lean inwards, so nothing is cut off.
-  const size = Math.max(Math.min(5, (room * 1.6) / Math.max(children.length, 1)), 2.6);
-  const half = children.length * size * 0.27;
+function Words({ label: { text, x, y, size }, colour }: { label: Label; colour: Colour }) {
   return (
-    <text x={Math.min(Math.max(x, half - 3), 103 - half)} y={Math.min(Math.max(y, 1), 102)} fontSize={size} fontWeight={600} fill={INK[colour]} textAnchor="middle" dominantBaseline="middle" className="vt-in" {...HALO}>
-      {mathPieces(children).map((p, i) => (p.as === 'normal' ? p.text : (
+    <text x={x} y={y} fontSize={size} fontWeight={600} fill={INK[colour]} textAnchor="middle" dominantBaseline="middle" className="vt-in" {...HALO}>
+      {mathPieces(text).map((p, i) => (p.as === 'normal' ? p.text : (
         <tspan key={i} fontSize={size * 0.7} baselineShift={p.as === 'sup' ? 'super' : 'sub'}>{p.text}</tspan>
       )))}
     </text>
@@ -76,39 +76,14 @@ function Words({ x, y, colour, room = 100, children }: { x: number; y: number; c
 }
 
 function Mark({ s }: { s: Sketch }) {
+  if (s.kind === 'text') return null;
   const ink = INK[s.colour];
   const pen = { stroke: ink, strokeWidth: 0.9, strokeLinecap: 'round', strokeLinejoin: 'round', pathLength: 1, className: 'vt-draw' } as const;
   const fill = 'fill' in s && s.fill ? `${ink}26` : 'none';
-  if (s.kind === 'text') return <Words x={s.x} y={s.y} colour={s.colour}>{s.text}</Words>;
   if (s.kind === 'path') return <path d={s.d} fill={fill} {...pen} />;
-  if (s.kind === 'rect') {
-    return (
-      <g>
-        <rect x={s.x} y={s.y} width={s.w} height={s.h} rx={1} fill={fill} {...pen} />
-        {s.label && <Words x={s.x + s.w / 2} y={s.w > 34 && s.h > 34 ? s.y + 5 : s.y + s.h / 2} colour={s.colour} room={s.w - 2}>{s.label}</Words>}
-      </g>
-    );
-  }
-  if (s.kind === 'ellipse') {
-    // Too small to hold its label? Put the label underneath. Big shapes hold other things, so theirs goes near the top.
-    const inside = s.rx * 2 > (s.label?.length ?? 0) * 2.6 && s.ry > 3;
-    return (
-      <g>
-        <ellipse cx={s.cx} cy={s.cy} rx={s.rx} ry={s.ry} fill={fill} {...pen} />
-        {s.label && <Words x={s.cx} y={inside ? (s.ry > 17 ? s.cy - s.ry * 0.72 : s.cy) : s.cy + s.ry + 4} colour={s.colour} room={inside ? s.rx * 2 - 2 : 100}>{s.label}</Words>}
-      </g>
-    );
-  }
-  const [a, b] = [s.points[0], s.points[s.points.length - 1]];
-  const steep = Math.abs(b[1] - a[1]) > Math.abs(b[0] - a[0]);
-  return (
-    <g>
-      <polyline points={s.points.map((p) => p.join(',')).join(' ')} fill="none" {...pen} markerEnd={s.kind === 'arrow' ? `url(#vt-head-${s.colour})` : undefined} />
-      {s.label && (
-        <Words x={(a[0] + b[0]) / 2 + (steep ? 3 + s.label.length * 1.4 : 0)} y={(a[1] + b[1]) / 2 - (steep ? 0 : 4)} colour={s.colour}>{s.label}</Words>
-      )}
-    </g>
-  );
+  if (s.kind === 'rect') return <rect x={s.x} y={s.y} width={s.w} height={s.h} rx={1} fill={fill} {...pen} />;
+  if (s.kind === 'ellipse') return <ellipse cx={s.cx} cy={s.cy} rx={s.rx} ry={s.ry} fill={fill} {...pen} />;
+  return <polyline points={s.points.map((p) => p.join(',')).join(' ')} fill="none" {...pen} markerEnd={s.kind === 'arrow' ? `url(#vt-head-${s.colour})` : undefined} />;
 }
 
 function Graphs({ board }: { board: Board }) {
