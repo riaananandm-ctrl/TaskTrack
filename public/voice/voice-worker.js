@@ -48,10 +48,16 @@ async function load() {
   tts = engine;
   // The first sentence is slow while the chip warms up, so say one nobody hears. Then
   // time another: a voice slower than talking would leave gaps, so use the basic one.
+  // A busy laptop is often slow for a few seconds after loading, so give it several tries.
   await say('Okay, are you ready to start?');
-  const began = performance.now();
-  const test = await say('Think of it like water moving through a pipe.');
-  if ((performance.now() - began) / 1000 > (test.samples.length / test.rate) * 0.8) throw new Error('too slow');
+  const giveUpAt = performance.now() + 20000;
+  for (let tries = 0; tries < 5; tries++) {
+    const began = performance.now();
+    const test = await say('Think of it like water moving through a pipe.');
+    if ((performance.now() - began) / 1000 <= (test.samples.length / test.rate) * 0.8) return;
+    if (performance.now() > giveUpAt) break;
+  }
+  throw new Error('too slow');
 }
 
 async function say(text) {
