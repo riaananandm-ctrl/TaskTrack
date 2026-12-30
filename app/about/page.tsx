@@ -1,5 +1,8 @@
 import type { Metadata } from 'next';
 import { FeaturePage } from '@/components/landing/feature-page';
+import { FOUNDER_EMAIL, FOUNDER_LINKS } from '@/lib/seo';
+
+const LINK = 'font-medium text-[#315EDB] hover:underline';
 
 export const metadata: Metadata = {
   title: { absolute: 'About TaskTrack — Founded by Riaan Anand Mura | TaskTrack' },
@@ -21,7 +24,17 @@ export default function Page() {
           body: (
             <ul>
               <li>
-                <strong>Riaan Anand Mura</strong>, founder. Started TaskTrack and leads the product.
+                <a href={FOUNDER_LINKS[0].url} target="_blank" rel="noopener me" className="text-[#315EDB] hover:underline">
+                  <strong>Riaan Anand Mura</strong>
+                </a>
+                , founder. Started TaskTrack and leads the product. Find Riaan Anand Mura on{' '}
+                {FOUNDER_LINKS.map((l) => (
+                  <span key={l.url}>
+                    <a href={l.url} target="_blank" rel="noopener me" className={LINK}>{l.name}</a>
+                    {l.name === 'GitHub' ? ' and ' : ', or email '}
+                  </span>
+                ))}
+                <a href={`mailto:${FOUNDER_EMAIL}`} className={LINK}>{FOUNDER_EMAIL}</a>.
               </li>
               <li>
                 <strong>Vayun Gottumukkala</strong>, co-founder.

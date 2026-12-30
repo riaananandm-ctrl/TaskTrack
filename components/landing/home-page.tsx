@@ -15,10 +15,12 @@ import { CalendarCheckIcon, SlidesIcon } from '@/components/brand-icons';
 import { PLANS, planPriceLine } from '@/lib/entitlements';
 import { RELEASES } from '@/lib/whats-new';
 import { LANDING_FAQS } from '@/lib/landing-faq';
-import { FOUNDERS, SOCIAL_LINKS } from '@/lib/seo';
+import { FOUNDERS, FOUNDER_LINKS, SOCIAL_LINKS } from '@/lib/seo';
 import {
   ArrowRight,
+  Github,
   Instagram,
+  Linkedin,
   Youtube,
   Check,
   Menu,
@@ -367,6 +369,15 @@ export function HomePage() {
                       className="inline-flex items-center gap-2 rounded-full border border-slate-200 px-3 py-1.5 text-sm font-medium text-[#243B64] transition-colors hover:border-[#315EDB] hover:text-[#315EDB]">
                       <Icon className="h-4 w-4" aria-hidden /> {s.handle}
                       <span className="sr-only">TaskTrack on {s.name}</span>
+                    </a>
+                  );
+                })}
+                {FOUNDER_LINKS.map((l) => {
+                  const Icon = l.name === 'GitHub' ? Github : Linkedin;
+                  return (
+                    <a key={l.url} href={l.url} target="_blank" rel="noopener me"
+                      className="inline-flex items-center gap-2 rounded-full border border-slate-200 px-3 py-1.5 text-sm font-medium text-[#243B64] transition-colors hover:border-[#315EDB] hover:text-[#315EDB]">
+                      <Icon className="h-4 w-4" aria-hidden /> <span className="sr-only">Riaan Anand Mura on </span>{l.name}
                     </a>
                   );
                 })}

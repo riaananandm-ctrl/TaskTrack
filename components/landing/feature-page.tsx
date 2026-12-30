@@ -1,7 +1,7 @@
 import Link from 'next/link';
-import { ArrowRight, Instagram, Youtube } from 'lucide-react';
+import { ArrowRight, Github, Instagram, Linkedin, Youtube } from 'lucide-react';
 import { Logo } from '@/components/logo';
-import { ORGANIZATION_LD, SITE_URL, SOCIAL_LINKS, jsonLd } from '@/lib/seo';
+import { FOUNDER_LINKS, ORGANIZATION_LD, SITE_URL, SOCIAL_LINKS, jsonLd } from '@/lib/seo';
 
 export interface FeatureSection {
   title: string;
@@ -128,6 +128,15 @@ export function FeaturePage({
                 <a key={s.url} href={s.url} target="_blank" rel="noopener noreferrer me"
                   className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 font-medium text-[#243B64] hover:border-[#315EDB] hover:text-[#315EDB]">
                   <Icon className="h-4 w-4" aria-hidden /> {s.handle}
+                </a>
+              );
+            })}
+            {FOUNDER_LINKS.map((l) => {
+              const Icon = l.name === 'GitHub' ? Github : Linkedin;
+              return (
+                <a key={l.url} href={l.url} target="_blank" rel="noopener me"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 font-medium text-[#243B64] hover:border-[#315EDB] hover:text-[#315EDB]">
+                  <Icon className="h-4 w-4" aria-hidden /> <span className="sr-only">Riaan Anand Mura on </span>{l.name}
                 </a>
               );
             })}
