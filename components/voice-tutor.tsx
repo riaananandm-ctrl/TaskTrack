@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Hand, Loader2, Lock, Mic, MicOff, Phone, PhoneOff, Send, X } from 'lucide-react';
+import { Check, Hand, Loader2, Lock, Mic, MicOff, Phone, PhoneOff, Send, X } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { getProfileEntitlements } from '@/lib/entitlements';
 import { useAiCredits } from '@/lib/ai-credits';
@@ -18,7 +18,7 @@ const STATUS: Record<Phase, string> = {
   idle: '',
   loading: 'Getting your tutor ready…',
   listening: 'Your turn. Just talk.',
-  hearing: 'Listening…',
+  hearing: 'Listening. Take your time.',
   thinking: 'Thinking…',
   speaking: 'Talking. Cut in any time.',
   watching: 'Watching the video. Your mic is off.',
@@ -38,6 +38,10 @@ export function TutorScreen({ unlocked, creditsLeft }: { unlocked: boolean; cred
   const [call, setCall] = useState<CallState>(START);
   const ref = useRef<TutorCall | null>(null);
   const talk = useRef<HTMLDivElement>(null);
+  const orb = useRef<HTMLDivElement>(null);
+  const [callNumber, setCallNumber] = useState(0);
+  const [full, setFull] = useState(false);
+  const onStudent = useCallback((text: string, drew: boolean) => ref.current?.studentBoard(text, drew), []);
   const [handheld, setHandheld] = useState(false);
   useEffect(() => setHandheld(isHandheld(navigator)), []);
 
@@ -49,7 +53,10 @@ export function TutorScreen({ unlocked, creditsLeft }: { unlocked: boolean; cred
     ref.current?.end();
     const next = new TutorCall(topic.trim(), (s) => { if (ref.current === next) setCall(s); });
     ref.current = next;
+    // Straight to the page: the meter moves far too often to redraw everything.
+    next.onLevel = (v) => orb.current?.style.setProperty('--level', v.toFixed(2));
     setCall(START);
+    setCallNumber((n) => n + 1); // a new call gets a new board
     void next.start().catch(() => {
       next.end();
       setCall((c) => ({ ...c, problem: { code: 'start', message: 'The call could not start. Refresh the page and try again.' } }));
@@ -62,9 +69,41 @@ export function TutorScreen({ unlocked, creditsLeft }: { unlocked: boolean; cred
   };
 
   const live = call.phase !== 'idle' && call.phase !== 'ended';
+  useEffect(() => { if (!live) setFull(false); }, [live]);
+  const status = call.phase === 'speaking' && call.echo === 'constant' ? 'Talking. Tap the hand to cut in.'
+    : call.phase === 'hearing' && call.pausing ? 'Finished? I’ll answer in a moment.' : STATUS[call.phase];
+  const lastTutor = [...call.lines].reverse().find((l) => l.who === 'tutor')?.text;
+
+  const buttons = live && (
+    <div className="flex items-center gap-3">
+      <Button
+        type="button" variant="outline" size="icon" className="h-12 w-12 rounded-full"
+        disabled={call.mic === 'blocked' || call.phase === 'loading' || call.phase === 'watching'}
+        onClick={() => ref.current?.setMuted(call.mic === 'on')}
+        aria-label={call.mic === 'muted' ? 'Unmute' : 'Mute'} aria-pressed={call.mic === 'muted'}
+      >
+        {call.mic === 'on' ? <Mic className="h-5 w-5" /> : <MicOff className="h-5 w-5" />}
+      </Button>
+      <Button type="button" variant="destructive" size="icon" className="h-14 w-14 rounded-full" onClick={() => ref.current?.end()} aria-label="End call">
+        <PhoneOff className="h-6 w-6" />
+      </Button>
+      {call.phase === 'hearing' ? (
+        <Button type="button" size="icon" className="h-12 w-12 rounded-full" onClick={() => ref.current?.finishNow()} aria-label="I’m done, answer now" title="I’m done, answer now">
+          <Check className="h-5 w-5" />
+        </Button>
+      ) : (
+        <Button
+          type="button" variant="outline" size="icon" className="h-12 w-12 rounded-full"
+          disabled={call.phase !== 'speaking'} onClick={() => ref.current?.hush()} aria-label="Stop talking" title="Stop talking"
+        >
+          <Hand className="h-5 w-5" />
+        </Button>
+      )}
+    </div>
+  );
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className={cn('mx-auto space-y-6', live ? 'max-w-[96rem]' : 'max-w-6xl')}>
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Voice Tutor</h1>
         <p className="mt-1 text-muted-foreground">
@@ -109,21 +148,35 @@ export function TutorScreen({ unlocked, creditsLeft }: { unlocked: boolean; cred
               ? 'On a phone or tablet the tutor uses your device’s own voice. For the best voice, call from a laptop.'
               : 'The first call downloads the tutor’s voice (about 330 MB), so use Wi-Fi. After that it starts quickly.'}</li>
             <li>What you say goes to Groq to be turned into text. TaskTrack doesn’t save recordings or the call.</li>
+            <li>Pause as long as you need while you think. The tutor answers after 3 seconds of quiet.</li>
             <li>The tutor is an AI and can be wrong. Check anything important.</li>
           </ul>
         </form>
       ) : null}
 
       {(live || call.lines.length > 0) && unlocked && (
-        <div className="grid items-start gap-4 lg:grid-cols-3">
-          <div className="min-w-0 space-y-4 max-lg:order-2 lg:col-span-2">
-            {call.video && <VideoPanel key={call.video.videoId} video={call.video} onClose={(w) => ref.current?.closeVideo(w)} />}
-            <TutorBoard board={call.board} />
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
+          <div className={full ? 'fixed inset-0 z-[70] flex flex-col gap-3 bg-background p-3' : 'min-w-0 space-y-4 max-lg:order-2'}>
+            {call.video && <div className={full ? 'mx-auto w-full max-w-4xl overflow-y-auto' : ''}><VideoPanel key={call.video.videoId} video={call.video} onClose={(w) => ref.current?.closeVideo(w)} /></div>}
+            <TutorBoard
+              key={callNumber}
+              board={call.board} pages={call.pages} talking={call.phase === 'speaking'} full={full} onFull={setFull}
+              onNewPage={() => ref.current?.newPage()} onStudent={onStudent}
+            />
+            {full && (
+              <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
+                <div className="min-w-0 max-w-2xl flex-1 basis-64">
+                  <p className="text-sm font-semibold">{status}</p>
+                  <p className="line-clamp-2 text-sm text-muted-foreground">{call.problem?.message ?? lastTutor}</p>
+                </div>
+                {buttons}
+              </div>
+            )}
           </div>
           <div className="min-w-0 space-y-4 max-lg:contents">
           <section aria-label="Call" className="flex flex-col items-center rounded-2xl border border-border bg-card p-5 shadow-sm">
-            <Orb phase={call.phase} />
-            <p role="status" className="mt-3 text-center text-sm font-medium">{call.phase === 'speaking' && call.echo === 'constant' ? 'Talking. Tap the hand to cut in.' : STATUS[call.phase]}</p>
+            <div ref={orb}><Orb phase={call.phase} /></div>
+            <p role="status" className="mt-3 text-center text-sm font-medium">{status}</p>
 
             {call.phase === 'loading' && (
               <div className="mt-4 w-full max-w-xs text-center">
@@ -158,26 +211,23 @@ export function TutorScreen({ unlocked, creditsLeft }: { unlocked: boolean; cred
               </p>
             )}
 
-            {live && (
-              <div className="mt-4 flex items-center gap-3">
-                <Button
-                  type="button" variant="outline" size="icon" className="h-12 w-12 rounded-full"
-                  disabled={call.mic === 'blocked' || call.phase === 'loading' || call.phase === 'watching'}
-                  onClick={() => ref.current?.setMuted(call.mic === 'on')}
-                  aria-label={call.mic === 'muted' ? 'Unmute' : 'Mute'} aria-pressed={call.mic === 'muted'}
+            {live && call.mic === 'on' && call.unheard && (
+              <p className="mt-3 max-w-sm text-center text-xs font-medium text-amber-700 dark:text-amber-300">
+                I can’t hear you yet. If you’re talking and the ring doesn’t move, {call.mics.length > 1 ? 'pick another microphone below' : 'check your microphone is on'}, or type to me.
+              </p>
+            )}
+            {buttons && <div className="mt-4">{buttons}</div>}
+            {live && call.phase !== 'loading' && call.mics.length > 1 && (
+              <label className="mt-4 w-full max-w-md text-xs text-muted-foreground">
+                Microphone
+                <select
+                  value={call.micId} onChange={(e) => void ref.current?.useMic(e.target.value)} disabled={call.mic !== 'on'}
+                  className="mt-1 block h-9 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground"
                 >
-                  {call.mic === 'on' ? <Mic className="h-5 w-5" /> : <MicOff className="h-5 w-5" />}
-                </Button>
-                <Button type="button" variant="destructive" size="icon" className="h-14 w-14 rounded-full" onClick={() => ref.current?.end()} aria-label="End call">
-                  <PhoneOff className="h-6 w-6" />
-                </Button>
-                <Button
-                  type="button" variant="outline" size="icon" className="h-12 w-12 rounded-full"
-                  disabled={call.phase !== 'speaking'} onClick={() => ref.current?.hush()} aria-label="Stop talking"
-                >
-                  <Hand className="h-5 w-5" />
-                </Button>
-              </div>
+                  {!call.mics.some((m) => m.id === call.micId) && <option value={call.micId}>Current microphone</option>}
+                  {call.mics.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                </select>
+              </label>
             )}
 
             {live && call.phase !== 'loading' && (
@@ -212,8 +262,11 @@ export function TutorScreen({ unlocked, creditsLeft }: { unlocked: boolean; cred
 function Orb({ phase }: { phase: Phase }) {
   return (
     <div className="relative flex h-24 w-24 lg:h-32 lg:w-32 items-center justify-center" aria-hidden>
-      {(phase === 'speaking' || phase === 'hearing') && (
-        <span className={cn('absolute inset-3 rounded-full opacity-30 motion-safe:animate-ping', phase === 'speaking' ? 'bg-primary' : 'bg-[#3CC9B0]')} />
+      {phase === 'speaking' && (
+        <span className={cn('absolute inset-3 rounded-full opacity-30 motion-safe:animate-ping bg-primary')} />
+      )}
+      {(phase === 'listening' || phase === 'hearing') && (
+        <span className="absolute inset-2 rounded-full bg-[#3CC9B0]/40 transition-transform duration-100" style={{ transform: 'scale(calc(0.75 + var(--level, 0) * 0.6))' }} />
       )}
       <span
         className={cn(

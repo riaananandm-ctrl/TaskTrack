@@ -3,7 +3,7 @@ import { announceCreditsChanged } from '@/lib/ai-credits';
 import { findVideo } from '@/lib/videos';
 import { draw, EMPTY_BOARD, type Board } from './board';
 import { openEars, type Ears } from './ears';
-import { ReplyReader, toWav } from './reply';
+import { louder, ReplyReader, toWav } from './reply';
 import { canUseHeart, loadHeart, Speaker, type VoiceKind } from './speaker';
 
 /**
@@ -25,14 +25,23 @@ export interface CallState {
   mic: 'on' | 'muted' | 'blocked';
   lines: CallLine[];
   board: Board;
+  /** Boards from earlier in the call, oldest first. */
+  pages: Board[];
   video: CallVideo | null;
   problem: { code: string; message: string } | null;
   /** The microphone keeps picking up the tutor's own voice. */
   echo: false | 'some' | 'constant';
+  /** They stopped talking a moment ago, and it is about to count as finished. */
+  pausing: boolean;
+  /** Nothing heard for a while: the wrong microphone may be in use. */
+  unheard: boolean;
+  mics: { id: string; name: string }[];
+  micId: string;
 }
 
 export const START: CallState = {
   phase: 'idle', loaded: 0, voice: 'heart', mic: 'on', lines: [], board: EMPTY_BOARD, video: null, problem: null, echo: false,
+  pages: [], pausing: false, unheard: false, mics: [], micId: '',
 };
 
 interface HistoryTurn { role: 'student' | 'tutor'; text: string; cutOff?: boolean }
@@ -56,8 +65,10 @@ interface Turn {
 const TUTOR_URL = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/voice-tutor`;
 const NUDGE_AFTER_MS = 40_000;
 /** This many false interruptions and the microphone must be hearing the speakers. */
-const ECHOES = 2;
-const TOO_MANY_ECHOES = 4;
+const ECHOES = 1;
+const TOO_MANY_ECHOES = 2;
+const UNHEARD_AFTER_MS = 12_000;
+const MIC_KEY = 'tasktrack.tutor.mic';
 const HANG_UP_AFTER_MS = 150_000;
 const MAX_SAMPLES = 16000 * 58;
 /** Errors that end the call: trying again would not help. */
@@ -73,7 +84,14 @@ export class TutorCall {
   private stream: MediaStream | null = null;
   private cutIn = false;
   private lastSaid = { text: '', at: 0 };
+  /** When the sound now being heard began. */
+  private soundAt = 0;
   private quiet: number | null = null;
+  private unheardTimer: number | null = null;
+  /** The student's own notes on the board, and whether they drew by hand. */
+  private theirBoard = { text: '', drew: false };
+  /** The microphone's loudness, for the meter. Kept out of the state: it changes many times a second. */
+  onLevel: (level: number) => void = () => {};
   private nudged = false;
   private lineId = 1;
   private useDeviceVoice: (() => void) | null = null;
@@ -102,9 +120,9 @@ export class TutorCall {
     void nav.wakeLock?.request('screen').then((l) => { if (this.over) void l.release(); else this.wakeLock = l; }).catch(() => {});
     // Wake the server now, so the first answer isn't the slow one.
     void fetch(TUTOR_URL, { method: 'OPTIONS' }).catch(() => {});
-    const micAsked = navigator.mediaDevices?.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
-    }).catch(() => null) ?? Promise.resolve(null);
+    let saved = '';
+    try { saved = window.localStorage.getItem(MIC_KEY) ?? ''; } catch { /* storage is off */ }
+    const micAsked = openMic(saved);
     const speaker = new Speaker(ctx);
     this.speaker = speaker;
 
@@ -120,20 +138,7 @@ export class TutorCall {
 
     this.stream = await micAsked;
     if (this.over) { this.stream?.getTracks().forEach((t) => t.stop()); return; }
-    this.stream?.getAudioTracks()[0]?.addEventListener('ended', () => { if (!this.over) this.set({ mic: 'blocked' }); });
-    if (this.stream) {
-      try {
-        this.ears = await openEars(this.stream, ctx, {
-          onSound: () => { if (this.state.phase === 'speaking') speaker.duck(true); },
-          onFalseAlarm: () => speaker.duck(false),
-          onSpeech: () => this.studentStarted(),
-          onFinished: (samples) => this.studentFinished(samples),
-        });
-      } catch {
-        this.stream.getTracks().forEach((t) => t.stop());
-        this.stream = null;
-      }
-    }
+    await this.hearWith(this.stream);
     await voice;
     if (this.over) { this.ears?.close(); return; }
     this.set({ voice: speaker.kind, loaded: 1, mic: this.ears ? 'on' : 'blocked' });
@@ -149,6 +154,64 @@ export class TutorCall {
     this.sayLocal(this.topic
       ? `Hey! So, ${this.topic}. Tell me what you already know about it, even if it's messy.`
       : 'Hey! What are we working on today?');
+  }
+
+  private async hearWith(stream: MediaStream | null) {
+    const ctx = this.ctx;
+    if (!stream || !ctx) return;
+    stream.getAudioTracks()[0]?.addEventListener('ended', () => { if (!this.over && this.stream === stream) this.set({ mic: 'blocked' }); });
+    try {
+      this.ears = await openEars(stream, ctx, {
+        onSound: () => {
+          this.soundAt = performance.now();
+          if (this.state.phase !== 'speaking') return;
+          this.speaker?.duck(true);
+          // It was a cough or a chair: don't stay quiet until the pause is over.
+          window.setTimeout(() => { if (this.state.phase === 'speaking') this.speaker?.duck(false); }, 900);
+        },
+        onFalseAlarm: () => this.speaker?.duck(false),
+        onSpeech: () => this.studentStarted(),
+        onFinished: (samples) => this.studentFinished(samples),
+        onPausing: (on) => this.set({ pausing: on && this.state.phase === 'hearing' }),
+        onLevel: (level) => this.onLevel(level),
+      });
+    } catch {
+      stream.getTracks().forEach((t) => t.stop());
+      this.ears = null;
+      this.stream = null;
+      return;
+    }
+    const all = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+    const mics = all.filter((d) => d.kind === 'audioinput' && d.deviceId && d.label).map((d) => ({ id: d.deviceId, name: d.label }));
+    this.set({ mics, micId: stream.getAudioTracks()[0]?.getSettings().deviceId ?? '' });
+  }
+
+  /** Change microphone in the middle of a call. */
+  async useMic(id: string) {
+    const stream = await openMic(id);
+    if (!stream) return;
+    if (this.over) { stream.getTracks().forEach((t) => t.stop()); return; }
+    try { window.localStorage.setItem(MIC_KEY, id); } catch { /* storage is off */ }
+    this.ears?.close();
+    this.stream = stream;
+    await this.hearWith(stream);
+    if (this.state.phase === 'hearing') this.set({ phase: this.restPhase() });
+    this.set({ mic: this.ears ? 'on' : 'blocked', unheard: false });
+    this.ears?.tutorTalking(this.state.phase === 'speaking');
+    if (this.state.phase !== 'watching') await this.ears?.listen(true);
+    if (this.state.phase === 'listening') this.rest();
+  }
+
+  /** The student says they are done, so answer without waiting for the pause. */
+  finishNow() { if (this.state.phase === 'hearing') void this.ears?.finish(); }
+
+  /** What the student added to the board themselves. */
+  studentBoard(text: string, drew: boolean) { this.theirBoard = { text: text.slice(0, 600), drew }; }
+
+  /** A clean board; the old one is kept as an earlier page. */
+  newPage() {
+    const { board, pages } = this.state;
+    if (board.source.length || this.theirBoard.text || this.theirBoard.drew) this.set({ pages: [...pages, board], board: draw(board, 'clear', '') });
   }
 
   /** Don't wait for the download: use the voice built into this device. */
@@ -207,7 +270,7 @@ export class TutorCall {
     this.nudged = false;
     this.cutIn = this.state.phase === 'speaking';
     this.speaker?.pause();
-    this.set({ phase: 'hearing', problem: null });
+    this.set({ phase: 'hearing', problem: null, unheard: false });
   }
 
   private studentFinished(samples: Float32Array) {
@@ -240,21 +303,23 @@ export class TutorCall {
       cutIn, previous,
     };
     this.turn = turn;
-    this.set({ phase: 'thinking', problem: null });
+    this.set({ phase: 'thinking', problem: null, pausing: false });
 
-    const justSaid = performance.now() - this.lastSaid.at < 1500 ? this.lastSaid.text : '';
+    const justSaid = this.soundAt - this.lastSaid.at < 1500 ? this.lastSaid.text : '';
     const heardSoFar = speaker.heard();
     const form = new FormData();
     form.append('payload', JSON.stringify({
       topic: this.topic,
       board: this.state.board.source.join('\n').slice(-2000),
+      studentBoard: this.theirBoard.text,
+      studentDrew: this.theirBoard.drew,
       text: input.text,
       tutorWasSaying: input.samples ? (cutIn ? speaker.saying : justSaid) : '',
       // "Yeah" while the tutor talks means go on. After a question it is an answer.
       tutorTalking: cutIn && !/\?["'”)]*$/.test(speaker.saying),
       history: heardSoFar ? [...this.history, { role: 'tutor', text: heardSoFar, cutOff: true }] : this.history,
     }));
-    if (input.samples) form.append('audio', toWav(input.samples), 'speech.wav');
+    if (input.samples) form.append('audio', toWav(louder(input.samples)), 'speech.wav');
 
     const reader = new ReplyReader();
     let ignored = false;
@@ -321,7 +386,10 @@ export class TutorCall {
         this.speaker?.say(part.text);
       } else if (part.type === 'draw') {
         // Wait for the words before it, so the drawing appears as it is explained.
-        this.speaker?.then(() => this.set({ board: draw(this.state.board, part.command, part.args) }));
+        this.speaker?.then(() => {
+          if (part.command === 'clear') this.newPage();
+          else this.set({ board: draw(this.state.board, part.command, part.args) });
+        });
       } else if (!turn.video) {
         turn.video = part.query;
       }
@@ -424,6 +492,7 @@ export class TutorCall {
     this.ears?.tutorTalking(false);
     this.set({ phase: 'listening' });
     this.clearQuiet();
+    if (this.state.mic === 'on') this.unheardTimer = window.setTimeout(() => { if (this.state.phase === 'listening') this.set({ unheard: true }); }, UNHEARD_AFTER_MS);
     this.quiet = window.setTimeout(() => {
       if (this.state.phase !== 'listening') return;
       if (!this.nudged && this.state.mic === 'on') {
@@ -438,7 +507,20 @@ export class TutorCall {
   private clearQuiet() {
     if (this.quiet !== null) window.clearTimeout(this.quiet);
     this.quiet = null;
+    if (this.unheardTimer !== null) window.clearTimeout(this.unheardTimer);
+    this.unheardTimer = null;
   }
+}
+
+/** The microphone they picked last time, or the usual one if it is gone. */
+async function openMic(id: string): Promise<MediaStream | null> {
+  const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+  if (!navigator.mediaDevices) return null;
+  if (id) {
+    const picked = await navigator.mediaDevices.getUserMedia({ audio: { ...audio, deviceId: { exact: id } } }).catch(() => null);
+    if (picked) return picked;
+  }
+  return navigator.mediaDevices.getUserMedia({ audio }).catch(() => null);
 }
 
 class TurnError extends Error {

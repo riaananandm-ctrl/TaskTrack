@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { cleanHeard, cleanHistory, isEcho, isListeningNoise, systemPrompt, toMessages, type HeardSegment } from './rules.ts';
+import { cleanHeard, cleanHistory, hearingHint, isEcho, isListeningNoise, systemPrompt, toMessages, type HeardSegment } from './rules.ts';
 
 /**
  * Voice tutor (Premium and Max only): one turn of a live call.
@@ -33,7 +33,8 @@ const REPLY_TIMEOUT_MS = 30_000;
 
 const GROQ = 'https://api.groq.com/openai/v1';
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta/openai';
-const HEARING_MODELS = ['whisper-large-v3-turbo', 'whisper-large-v3'];
+// The full model hears accents and subject words better; the turbo one is the backup.
+const HEARING_MODELS = ['whisper-large-v3', 'whisper-large-v3-turbo'];
 const TUTOR_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
 // Text only, when Groq is out of quota. Voice recordings are never sent to Google.
 const BACKUP_MODELS = ['gemini-3.5-flash', 'gemini-3.5-flash-lite'];
@@ -59,7 +60,7 @@ async function serviceRpc(userId: string, fn: string, args: Record<string, unkno
 }
 
 /** Speech to text. Returns null when every hearing model failed. */
-async function hear(key: string, audio: File, topic: string): Promise<string | null> {
+async function hear(key: string, audio: File, hint: string): Promise<string | null> {
   for (const model of HEARING_MODELS) {
     const form = new FormData();
     form.append('file', audio, 'speech.wav');
@@ -67,8 +68,7 @@ async function hear(key: string, audio: File, topic: string): Promise<string | n
     form.append('language', 'en');
     form.append('temperature', '0');
     form.append('response_format', 'verbose_json');
-    // Helps with the spelling of subject words.
-    if (topic) form.append('prompt', `A student talking to a tutor about ${topic}.`);
+    if (hint) form.append('prompt', hint);
     try {
       const res = await fetch(`${GROQ}/audio/transcriptions`, {
         method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form, signal: AbortSignal.timeout(HEAR_TIMEOUT_MS),
@@ -185,7 +185,8 @@ Deno.serve(async (req: Request) => {
   const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
   const topic = str(payload.topic, 120);
   // What the tutor drew earlier, without anything that could look like a new rule.
-  const board = str(payload.board, 2000).split('\n').filter((l) => /^(write|show|graph|line|arrow|rect|circle|ellipse|text|path): /.test(l)).join('\n');
+  const board = str(payload.board, 2000).split('\n').filter((l) => /^(title|write|show|step|why|answer|note|flow|cycle|mindmap|table|graph|line|arrow|rect|circle|ellipse|text|path): /.test(l)).join('\n');
+  const studentBoard = str(payload.studentBoard, 600);
   const typed = str(payload.text, 1500);
   const tutorWasSaying = str(payload.tutorWasSaying, 1500);
   const history = cleanHistory(payload.history);
@@ -204,7 +205,7 @@ Deno.serve(async (req: Request) => {
       try {
         let heard = typed;
         if (audio) {
-          const result = await hear(groqKey, audio, topic);
+          const result = await hear(groqKey, audio, hearingHint(topic, board));
           if (result === null) {
             send({ error: { code: 'hearing', message: 'I can’t hear well right now. You can type to me instead.' } });
             return;
@@ -235,7 +236,7 @@ Deno.serve(async (req: Request) => {
         reserved = true;
 
         const messages = [
-          { role: 'system', content: systemPrompt(topic, board) }, ...toMessages(history), { role: 'user', content: heard },
+          { role: 'system', content: systemPrompt(topic, board, studentBoard, payload.studentDrew === true) }, ...toMessages(history), { role: 'user', content: heard },
         ];
         const attempts: [string, string, string][] = TUTOR_MODELS.map((m) => [GROQ, groqKey, m]);
         if (geminiKey) for (const m of BACKUP_MODELS) attempts.push([GEMINI, geminiKey, m]);

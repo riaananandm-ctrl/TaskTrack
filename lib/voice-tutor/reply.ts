@@ -122,6 +122,35 @@ export function heardPart(text: string, fraction: number): string {
   return all.slice(0, Math.floor(all.length * Math.max(fraction, 0))).join(' ');
 }
 
+/** The speech model invents words in long silences, so keep only half a second of the pause at the end. */
+export function dropSilence(samples: Float32Array, silenceMs: number, rate = 16000): Float32Array {
+  const extra = Math.floor((Math.max(silenceMs - 500, 0) / 1000) * rate);
+  return samples.slice(0, Math.max(samples.length - extra, Math.min(samples.length, rate / 2)));
+}
+
+/** Turns a quiet or far-away voice up, so the speech model hears it clearly. */
+export function louder(samples: Float32Array): Float32Array {
+  // The loudest moments, ignoring a single click or knock.
+  const peaks: number[] = [];
+  for (let i = 0; i < samples.length; i += 320) {
+    let peak = 0;
+    for (let j = i; j < Math.min(i + 320, samples.length); j++) peak = Math.max(peak, Math.abs(samples[j]));
+    peaks.push(peak);
+  }
+  peaks.sort((a, b) => a - b);
+  const loud = peaks[Math.floor(peaks.length * 0.95)] ?? 0;
+  const gain = loud > 0.002 ? Math.min(0.6 / loud, 12) : 1;
+  return gain > 1.2 ? samples.map((v) => Math.max(-1, Math.min(1, v * gain))) : samples;
+}
+
+/** 0 to 1, on the scale ears use, so a normal voice fills about half the meter. */
+export function loudness(frame: Float32Array): number {
+  let sum = 0;
+  for (let i = 0; i < frame.length; i++) sum += frame[i] * frame[i];
+  const db = 10 * Math.log10(sum / Math.max(frame.length, 1) + 1e-10);
+  return Math.max(0, Math.min(1, (db + 60) / 50));
+}
+
 /** 16-bit mono WAV, the format the speech model reads. */
 export function toWav(samples: Float32Array, rate = 16000): Blob {
   const view = new DataView(new ArrayBuffer(44 + samples.length * 2));

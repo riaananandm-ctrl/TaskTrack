@@ -1,3 +1,5 @@
+import { dropSilence, loudness } from './reply';
+
 /**
  * Notices when the student starts and stops talking (Silero voice detector, running
  * in the browser). Sound only leaves the device after someone has really spoken.
@@ -34,9 +36,20 @@ export interface EarsEvents {
   onFalseAlarm(): void;
   /** They finished talking: 16 kHz samples. */
   onFinished(samples: Float32Array): void;
+  /** They have paused, and it will count as finished soon (false: they carried on). */
+  onPausing(on: boolean): void;
+  /** How loud the microphone is, 0 to 1, many times a second. */
+  onLevel(level: number): void;
 }
 
+/** People stop to think. Only this much silence means they have finished talking. */
+export const FINISHED_AFTER_MS = 3000;
+/** Send a very long turn before it outgrows what the server accepts. */
+const LONGEST_TURN_MS = 50_000;
+
 export interface Ears {
+  /** Don't wait for the pause: they said they are done. */
+  finish(): Promise<void>;
   listen(on: boolean): Promise<void>;
   /** Be harder to interrupt by accident while the tutor is talking. */
   tutorTalking(on: boolean): void;
@@ -50,7 +63,11 @@ export interface Ears {
 export async function openEars(stream: MediaStream, ctx: AudioContext, events: EarsEvents): Promise<Ears> {
   await script('/voice/ort.wasm.min.js');
   await script('/voice/vad.min.js');
-  const vad = await (window as unknown as { vad: VadGlobal }).vad.MicVAD.new({
+  let talkingSince = 0; // 0: nobody is talking
+  let lastVoice = 0;
+  let pausing = false;
+  const setPausing = (on: boolean) => { if (pausing !== on) { pausing = on; events.onPausing(on); } };
+  const vad: MicVad = await (window as unknown as { vad: VadGlobal }).vad.MicVAD.new({
     model: 'v5',
     audioContext: ctx,
     baseAssetPath: '/voice/',
@@ -60,20 +77,36 @@ export async function openEars(stream: MediaStream, ctx: AudioContext, events: E
     pauseStream: async () => {},
     resumeStream: async () => stream,
     ...QUIET,
-    redemptionMs: 700,
+    redemptionMs: FINISHED_AFTER_MS,
+    submitUserSpeechOnPause: true,
     preSpeechPadMs: 400,
     startOnLoad: false,
-    onSpeechStart: events.onSound,
+    onFrameProcessed: ({ isSpeech }: { isSpeech: number }, frame?: Float32Array) => {
+      const now = performance.now();
+      if (frame) events.onLevel(loudness(frame));
+      if (!talkingSince) return;
+      if (isSpeech > QUIET.positiveSpeechThreshold) lastVoice = now;
+      setPausing(now - lastVoice > 900);
+      if (now - talkingSince > LONGEST_TURN_MS) { talkingSince = now; void finish(); }
+    },
+    onSpeechStart: () => { talkingSince = lastVoice = performance.now(); events.onSound(); },
     onSpeechRealStart: events.onSpeech,
-    onVADMisfire: events.onFalseAlarm,
-    onSpeechEnd: events.onFinished,
+    onVADMisfire: () => { talkingSince = 0; setPausing(false); events.onFalseAlarm(); },
+    onSpeechEnd: (samples: Float32Array) => {
+      const silence = performance.now() - lastVoice;
+      talkingSince = 0;
+      setPausing(false);
+      events.onFinished(dropSilence(samples, silence));
+    },
   });
+  const finish = async () => { await vad.pause(); if (listening) await vad.start(); };
   let strict = TALKING;
   let talking = false;
   let turns = false;
   let listening = false;
   const openMic = () => stream.getAudioTracks().forEach((t) => { t.enabled = listening && !(turns && talking); });
   return {
+    finish,
     async listen(on) {
       listening = on;
       openMic();
@@ -89,6 +122,7 @@ export async function openEars(stream: MediaStream, ctx: AudioContext, events: E
   };
 }
 
-const QUIET = { positiveSpeechThreshold: 0.5, negativeSpeechThreshold: 0.35, minSpeechMs: 200 };
-const TALKING = { positiveSpeechThreshold: 0.75, negativeSpeechThreshold: 0.5, minSpeechMs: 320 };
+// Kept close together: background noise that hovers between the two would stop a turn from ever ending.
+const QUIET = { positiveSpeechThreshold: 0.45, negativeSpeechThreshold: 0.4, minSpeechMs: 200 };
+const TALKING = { positiveSpeechThreshold: 0.75, negativeSpeechThreshold: 0.6, minSpeechMs: 320 };
 const ECHOEY = { positiveSpeechThreshold: 0.88, negativeSpeechThreshold: 0.65, minSpeechMs: 550 };

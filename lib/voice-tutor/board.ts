@@ -4,7 +4,12 @@ import { evaluate, freeVariables, parse, type Node } from '@/lib/math-expr';
  * The tutor's whiteboard. The tutor writes short commands in its reply and each one
  * becomes something on the board:
  *
+ *   title: Quadratics              a heading for the board
  *   write: x^2 + 3x = 0            the next line of working
+ *   step / why / answer: ...       a step heading, a small reason, a boxed answer
+ *   note: Signs flip! | yellow     a sticky note
+ *   highlight: x^2                 marks something already on the board
+ *   flow / cycle / mindmap / table a diagram the app lays out neatly
  *   graph: y = x^2 - 4 | -5..5     a real plotted curve (the app does the maths)
  *   line / arrow / rect / circle / ellipse / text / path     a sketch, on a 100 x 100 area
  *   clear                          a clean board
@@ -20,16 +25,30 @@ export type Sketch =
   | { kind: 'path'; d: string; colour: Colour; fill?: boolean };
 export interface Graph { label: string; node: Node; across: string; from: number; to: number; low: number; high: number; colour: Colour }
 
+export type LineKind = 'write' | 'step' | 'why' | 'answer';
+export type NoteColour = 'yellow' | 'pink' | 'blue' | 'green' | 'orange' | 'purple';
+export type Diagram =
+  | { kind: 'flow' | 'cycle'; items: string[] }
+  | { kind: 'mindmap'; items: string[] } // the middle first
+  | { kind: 'table'; rows: string[][] };
+
 export interface Board {
   /** Goes up with every change, so each new mark gets its own key and animation. */
   count: number;
-  writing: { id: number; text: string }[];
+  title: { id: number; text: string } | null;
+  writing: { id: number; text: string; kind: LineKind }[];
+  notes: { id: number; text: string; colour: NoteColour }[];
+  diagram: (Diagram & { id: number }) | null;
+  /** What the tutor is pointing at. */
+  focus: number | null;
+  /** The words it pointed at, to light one box of a diagram. */
+  focusWords?: string;
   sketch: (Sketch & { id: number })[];
   graphs: (Graph & { id: number })[];
   /** The commands on the board now, sent back so the tutor remembers what it drew. */
   source: string[];
 }
-export const EMPTY_BOARD: Board = { count: 0, writing: [], sketch: [], graphs: [], source: [] };
+export const EMPTY_BOARD: Board = { count: 0, title: null, writing: [], notes: [], diagram: null, focus: null, sketch: [], graphs: [], source: [] };
 
 const COLOURS = new Set<string>(['black', 'red', 'blue', 'green', 'orange', 'purple', 'grey']);
 /** Colours the tutor reaches for that we don't have, matched to the nearest pen. */
@@ -48,8 +67,9 @@ function readColour(word: string): Colour | null {
     ? NEAREST.find(([re]) => re.test(name))?.[1] ?? null : null;
 }
 const GRAPH_COLOURS: Colour[] = ['blue', 'red', 'green', 'purple'];
-const MAX = { writing: 14, sketch: 80, graphs: 4 };
-export const BOARD_COMMANDS = 'write|show|graph|line|arrow|rect|circle|ellipse|text|path|clear';
+const MAX = { writing: 14, sketch: 80, graphs: 4, notes: 4 };
+const NOTE_COLOURS = new Set<string>(['yellow', 'pink', 'blue', 'green', 'orange', 'purple']);
+export const BOARD_COMMANDS = 'title|write|show|step|why|answer|note|highlight|flow|cycle|mindmap|table|graph|line|arrow|rect|circle|ellipse|text|path|clear';
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(Math.max(n, lo), hi);
 const numbers = (s: string) => (s.match(/-?\d*\.?\d+/g) ?? []).map((n) => clamp(Number(n), -20, 120));
@@ -62,18 +82,58 @@ export function draw(board: Board, command: string, args: string): Board {
   const id = board.count + 1;
   const source = [...board.source, `${kind}: ${args}`].slice(-40);
 
-  if (kind === 'write' || kind === 'show') {
+  if (kind === 'write' || kind === 'show' || kind === 'step' || kind === 'why' || kind === 'answer') {
     const text = args.trim().slice(0, 160);
-    return text ? { ...board, count: id, source, writing: [...board.writing, { id, text }].slice(-MAX.writing) } : board;
+    const line: Board['writing'][number] = { id, text, kind: kind === 'show' ? 'write' : kind };
+    return text ? { ...board, count: id, source, focus: null, writing: [...board.writing, line].slice(-MAX.writing) } : board;
+  }
+  if (kind === 'title') return parts[0] ? { ...board, count: id, source, title: { id, text: parts[0].slice(0, 60) } } : board;
+  if (kind === 'note') {
+    const colour = parts.slice(1).map((p) => p.toLowerCase()).find((p) => NOTE_COLOURS.has(p)) as NoteColour | undefined;
+    const text = parts[0].slice(0, 90);
+    return text ? { ...board, count: id, source, focus: null, notes: [...board.notes, { id, text, colour: colour ?? 'yellow' }].slice(-MAX.notes) } : board;
+  }
+  if (kind === 'highlight') {
+    const found = findOnBoard(board, parts[0]);
+    return found === null ? board : { ...board, focus: found, focusWords: parts[0] };
+  }
+  if (kind === 'flow' || kind === 'cycle' || kind === 'mindmap' || kind === 'table') {
+    const diagram = readDiagram(kind, args);
+    return diagram ? { ...board, count: id, source, focus: null, diagram: { ...diagram, id } } : board;
   }
   if (kind === 'graph') {
     const graph = readGraph(parts, GRAPH_COLOURS[board.graphs.length % GRAPH_COLOURS.length]);
-    return graph ? { ...board, count: id, source, graphs: [...board.graphs, { ...graph, id }].slice(-MAX.graphs) } : board;
+    return graph ? { ...board, count: id, source, focus: null, graphs: [...board.graphs, { ...graph, id }].slice(-MAX.graphs) } : board;
   }
   const sketch = readSketch(kind, parts);
   // "text: … | Nucleus" after a circle already labelled nucleus would write it twice.
   if (sketch?.kind === 'text' && board.sketch.some((s) => labelOf(s)?.toLowerCase() === sketch.text.toLowerCase())) return board;
-  return sketch ? { ...board, count: id, source, sketch: [...board.sketch, { ...sketch, id }].slice(-MAX.sketch) } : board;
+  return sketch ? { ...board, count: id, source, focus: null, sketch: [...board.sketch, { ...sketch, id }].slice(-MAX.sketch) } : board;
+}
+
+export const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}+=^-]+/gu, '');
+
+/** The newest thing on the board with these words in it. */
+function findOnBoard(board: Board, words: string): number | null {
+  const want = plain(words);
+  if (!want) return null;
+  const all: { id: number; text: string }[] = [
+    ...board.writing, ...board.notes, ...board.graphs.map((g) => ({ id: g.id, text: g.label })),
+    ...board.sketch.map((s) => ({ id: s.id, text: labelOf(s) ?? '' })),
+    ...(board.diagram ? [{ id: board.diagram.id, text: board.diagram.kind === 'table' ? board.diagram.rows.flat().join(' ') : board.diagram.items.join(' ') }] : []),
+  ].sort((a, b) => b.id - a.id);
+  return (all.find((x) => plain(x.text) === want) ?? all.find((x) => plain(x.text).includes(want)))?.id ?? null;
+}
+
+function readDiagram(kind: 'flow' | 'cycle' | 'mindmap' | 'table', args: string): Diagram | null {
+  const list = (s: string, by: RegExp) => s.split(by).map((p) => p.trim().slice(0, 48)).filter(Boolean);
+  if (kind === 'table') {
+    const rows = args.split(';').map((r) => r.split('|').map((c) => c.trim().slice(0, 48))).filter((r) => r.some(Boolean)).slice(0, 7);
+    const wide = Math.min(Math.max(...rows.map((r) => r.length), 0), 5);
+    return rows.length >= 2 && wide >= 2 ? { kind, rows: rows.map((r) => Array.from({ length: wide }, (_, i) => r[i] ?? '')) } : null;
+  }
+  const items = list(args, /->|→|\|/).slice(0, 8);
+  return items.length >= (kind === 'flow' ? 2 : 3) ? { kind, items } : null;
 }
 
 function readSketch(kind: string, parts: string[]): Sketch | null {
@@ -171,6 +231,24 @@ export function placeLabels(sketch: (Sketch & { id: number })[]): Map<number, La
     out.set(s.id, { text, x, y: y + move, size });
   }
   return out;
+}
+
+/** The part of the 100 x 100 area the sketch really uses, so a small sketch still fills its space. */
+export function sketchBox(sketch: Sketch[], labels: Iterable<Label>): { x: number; y: number; w: number; h: number } {
+  let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
+  const add = (x: number, y: number) => { left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y); };
+  for (const s of sketch) {
+    if (s.kind === 'rect') { add(s.x, s.y); add(s.x + s.w, s.y + s.h); }
+    else if (s.kind === 'ellipse') { add(s.cx - s.rx, s.cy - s.ry); add(s.cx + s.rx, s.cy + s.ry); }
+    else if (s.kind === 'path') { add(0, 0); add(100, 100); }
+    else if (s.kind !== 'text') s.points.forEach(([x, y]) => add(x, y));
+  }
+  for (const l of Array.from(labels)) { const half = l.text.length * l.size * 0.3; add(l.x - half, l.y - l.size * 0.7); add(l.x + half, l.y + l.size * 0.7); }
+  if (!Number.isFinite(left)) return { x: 0, y: 0, w: 100, h: 100 };
+  // Never blow one small shape up to fill the board.
+  const w = Math.max(right - left, 55);
+  const h = Math.max(bottom - top, 45);
+  return { x: (left + right - w) / 2 - 3, y: (top + bottom - h) / 2 - 3, w: w + 6, h: h + 6 };
 }
 
 /** One set of axes that fits every graph on the board. */
