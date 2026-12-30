@@ -8,6 +8,7 @@ import { getProfileEntitlements } from '@/lib/entitlements';
 import { useAiCredits } from '@/lib/ai-credits';
 import { embedUrl } from '@/lib/videos';
 import { START, TutorCall, type CallState, type Phase } from '@/lib/voice-tutor/call';
+import { isHandheld } from '@/lib/voice-tutor/speaker';
 import { TutorBoard } from '@/components/voice-tutor-board';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -37,6 +38,8 @@ export function TutorScreen({ unlocked, creditsLeft }: { unlocked: boolean; cred
   const [call, setCall] = useState<CallState>(START);
   const ref = useRef<TutorCall | null>(null);
   const talk = useRef<HTMLDivElement>(null);
+  const [handheld, setHandheld] = useState(false);
+  useEffect(() => setHandheld(isHandheld(navigator)), []);
 
   // Leaving the page hangs up, so the microphone never stays on by itself.
   useEffect(() => () => ref.current?.end(), []);
@@ -102,7 +105,9 @@ export function TutorScreen({ unlocked, creditsLeft }: { unlocked: boolean; cred
           </div>
           <ul className="mt-5 space-y-1.5 text-sm text-muted-foreground">
             <li>Each answer uses 1 or 2 AI credits.{creditsLeft !== null ? ` You have ${creditsLeft} left this month.` : ''}</li>
-            <li>The first call downloads the tutor’s voice (about 330 MB), so use Wi-Fi. After that it starts quickly.</li>
+            <li>{handheld
+              ? 'On a phone or tablet the tutor uses your device’s own voice. For the best voice, call from a laptop.'
+              : 'The first call downloads the tutor’s voice (about 330 MB), so use Wi-Fi. After that it starts quickly.'}</li>
             <li>What you say goes to Groq to be turned into text. TaskTrack doesn’t save recordings or the call.</li>
             <li>The tutor is an AI and can be wrong. Check anything important.</li>
           </ul>
@@ -118,15 +123,20 @@ export function TutorScreen({ unlocked, creditsLeft }: { unlocked: boolean; cred
           <div className="min-w-0 space-y-4 max-lg:contents">
           <section aria-label="Call" className="flex flex-col items-center rounded-2xl border border-border bg-card p-5 shadow-sm">
             <Orb phase={call.phase} />
-            <p role="status" className="mt-3 text-center text-sm font-medium">{STATUS[call.phase]}</p>
+            <p role="status" className="mt-3 text-center text-sm font-medium">{call.phase === 'speaking' && call.echo === 'constant' ? 'Talking. Tap the hand to cut in.' : STATUS[call.phase]}</p>
 
             {call.phase === 'loading' && (
               <div className="mt-4 w-full max-w-xs text-center">
                 <div className="h-1.5 overflow-hidden rounded-full bg-muted">
                   <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${Math.round(call.loaded * 100)}%` }} />
                 </div>
+                {call.loaded > 0 && (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {call.loaded < 0.99 ? `Downloading the voice, ${Math.round(call.loaded * 100)}%` : 'Almost there, warming up the voice'}
+                  </p>
+                )}
                 <button type="button" onClick={() => ref.current?.skipVoice()} className="mt-3 text-xs text-muted-foreground underline hover:text-foreground">
-                  Don’t wait, use a basic voice
+                  Start now with a basic voice
                 </button>
               </div>
             )}
@@ -137,7 +147,14 @@ export function TutorScreen({ unlocked, creditsLeft }: { unlocked: boolean; cred
             )}
             {live && call.phase !== 'loading' && call.voice === 'device' && (
               <p className="mt-3 max-w-sm text-center text-xs text-muted-foreground">
-                Using your device’s basic voice. Headphones help the tutor hear you.
+                Using your device’s basic voice.
+              </p>
+            )}
+            {live && call.echo && (
+              <p className="mt-3 max-w-sm text-center text-xs text-muted-foreground">
+                {call.echo === 'some'
+                  ? 'The tutor keeps hearing background sound. Headphones will help.'
+                  : 'It’s too noisy to cut in by talking. Tap the hand to stop the tutor, or use headphones.'}
               </p>
             )}
 

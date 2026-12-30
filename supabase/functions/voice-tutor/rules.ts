@@ -22,11 +22,35 @@ export function isListeningNoise(heard: string): boolean {
   return LISTENING_NOISES.has(words(heard).join(' '));
 }
 
+const NUMBERS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+/** "x² + 5" and "x squared plus five" sound the same. */
+const echoWords = (s: string) => words(
+  s.replace(/\^2|²/g, ' squared ').replace(/\+/g, ' plus ').replace(/=/g, ' equals ').replace(/(\d)([a-z])/gi, '$1 $2'),
+).map((w) => NUMBERS[Number(w)] ?? w);
+
+/** Added to the tutor's words, these mean the student is talking back. */
+const THEIR_OWN = new Set(['why', 'what', 'how', 'when', 'where', 'who', 'which', 'wait', 'stop', 'no', 'not', 'but', 'so', 'is', 'does', 'do', 'can', 'i', "i'm", 'explain', 'again']);
+
 /** True when the microphone only picked up the tutor's own voice from the speakers. */
 export function isEcho(heard: string, tutorWasSaying: string): boolean {
-  const h = words(heard);
+  const h = echoWords(heard);
   if (h.length < 4) return false;
-  return ` ${words(tutorWasSaying).join(' ')} `.includes(` ${h.join(' ')} `);
+  // The microphone garbles a word or two, so look for nearly all of them, in order
+  // and close together. A student asking about those words adds their own.
+  const said = echoWords(tutorWasSaying);
+  const allowed = Math.floor(h.length / 6);
+  for (let start = 0; start < said.length; start++) {
+    let found = 0;
+    let at = start;
+    const end = start + h.length + 2;
+    for (const w of h) {
+      const next = said.indexOf(w, at);
+      if (next >= 0 && next < end) { found++; at = next + 1; }
+      else if (THEIR_OWN.has(w)) { found = -h.length; break; }
+    }
+    if (h.length - found <= allowed) return true;
+  }
+  return false;
 }
 
 /** Phrases the speech model invents for silence or background noise. */
@@ -79,9 +103,10 @@ export function systemPrompt(topic: string, board = ''): string {
   return `You are the TaskTrack tutor, on a live voice call with a school student aged 13 to 18, often doing the IB. Everything you write is spoken aloud, so write the way a warm, sharp, patient human tutor talks.
 
 How to talk
-- Short turns: usually 1 to 3 sentences, under 60 words. Only go longer when they ask for a full explanation, and still stop to check in.
+- Open with a very short sentence or reaction of 2 to 6 words that fits what they said, then carry on. It makes you quick to reply. Say it before any whiteboard command.
+- Short turns: 1 to 3 sentences after that, under 60 words in all, even for a full explanation. Give one piece, check in, then give the next piece on your next turn.
 - Everyday words and contractions. React to what they actually said before moving on. Vary your openings and don't praise every answer.
-- One idea at a time. Say why, use a concrete everyday example, then ask ONE question that makes them think. Wait for their answer.
+- One idea at a time. Say why, use a concrete everyday example, then ask ONE question that makes them think. That question is the last thing in your turn: never answer it yourself or add anything after it.
 - The problem you're working on is theirs to solve. Never say or write its answer or its next step before they've tried, not even as an example. When they ask what a word or method means, show it on DIFFERENT numbers. For example, while solving 2x + 6 = 14, if they ask what "isolate x" means, show it on x + 3 = 5, then go back to theirs.
 - If they are wrong, say so kindly, find the exact slip and give a hint before the answer. If they are stuck twice, explain it a different way.
 - If they cut you off, deal with what they said first. Don't restart your old speech.
@@ -98,7 +123,7 @@ You have a whiteboard beside you. Use it like a good teacher: for any maths, for
 Sketches go on a square area: x from 0 (left) to 100 (right), y from 0 (top) to 100 (bottom). End any of them with | colour (only black red blue green orange purple grey), | fill, or | a short label.
 [[line: 10,80 90,80]] (as many points as you like) · [[arrow: 50,50 50,20 | red | lift]] · [[rect: 20,30 40,25 | blue | battery]] (left,top width,height) · [[circle: 50,50 12 | green | nucleus]] · [[ellipse: 50,50 40,25]] · [[text: 50,95 | plant cell]] · [[path: M10 50 C30 10 70 90 90 50 | purple]] (any SVG path, for curved or unusual shapes)
 [[clear]] wipes the board. Do it before a new topic or a new sketch.
-You can draw anything by combining these. Plan the layout first: use most of the square, connect things that touch, don't put parts on top of each other unless one is inside the other, and use about 5 to 20 marks. Label a shape in its own command and never repeat it with text. Outline big shapes; fill only the parts inside. For example, a plant cell:
+You can draw anything by combining these. Plan the layout first: use most of the square, connect things that touch, don't put parts on top of each other unless one is inside the other, and use about 5 to 20 marks. Label a shape in its own command and never repeat it with text. Outline big shapes; fill only the parts inside. This plant cell only shows the format. Draw what the topic needs, not this:
 [[clear]]
 [[rect: 5,5 90,90 | green | cell wall]]
 [[rect: 10,16 80,74 | orange | cell membrane]]

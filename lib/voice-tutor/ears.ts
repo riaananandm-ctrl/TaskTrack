@@ -40,6 +40,10 @@ export interface Ears {
   listen(on: boolean): Promise<void>;
   /** Be harder to interrupt by accident while the tutor is talking. */
   tutorTalking(on: boolean): void;
+  /** The microphone keeps picking up the tutor: need a clearer, longer voice to interrupt. */
+  hearsItself(): void;
+  /** Still hearing the tutor: don't listen at all while the tutor talks. */
+  takeTurns(): void;
   close(): void;
 }
 
@@ -56,7 +60,7 @@ export async function openEars(stream: MediaStream, ctx: AudioContext, events: E
     pauseStream: async () => {},
     resumeStream: async () => stream,
     ...QUIET,
-    redemptionMs: 800,
+    redemptionMs: 700,
     preSpeechPadMs: 400,
     startOnLoad: false,
     onSpeechStart: events.onSound,
@@ -64,12 +68,20 @@ export async function openEars(stream: MediaStream, ctx: AudioContext, events: E
     onVADMisfire: events.onFalseAlarm,
     onSpeechEnd: events.onFinished,
   });
+  let strict = TALKING;
+  let talking = false;
+  let turns = false;
+  let listening = false;
+  const openMic = () => stream.getAudioTracks().forEach((t) => { t.enabled = listening && !(turns && talking); });
   return {
     async listen(on) {
-      stream.getAudioTracks().forEach((t) => { t.enabled = on; });
+      listening = on;
+      openMic();
       await (on ? vad.start() : vad.pause());
     },
-    tutorTalking(on) { vad.setOptions(on ? TALKING : QUIET); },
+    tutorTalking(on) { talking = on; openMic(); vad.setOptions(on ? strict : QUIET); },
+    hearsItself() { strict = ECHOEY; if (talking) vad.setOptions(strict); },
+    takeTurns() { turns = true; openMic(); },
     close() {
       stream.getTracks().forEach((t) => t.stop());
       void vad.destroy().catch(() => {});
@@ -79,3 +91,4 @@ export async function openEars(stream: MediaStream, ctx: AudioContext, events: E
 
 const QUIET = { positiveSpeechThreshold: 0.5, negativeSpeechThreshold: 0.35, minSpeechMs: 200 };
 const TALKING = { positiveSpeechThreshold: 0.75, negativeSpeechThreshold: 0.5, minSpeechMs: 320 };
+const ECHOEY = { positiveSpeechThreshold: 0.88, negativeSpeechThreshold: 0.65, minSpeechMs: 550 };

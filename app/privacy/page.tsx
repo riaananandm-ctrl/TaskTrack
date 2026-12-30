@@ -118,6 +118,8 @@ export default function PrivacyPage() {
           <li>
             <strong>Hugging Face and jsDelivr</strong>: only if you start a Voice Tutor call. Your browser downloads the
             tutor’s voice from them, so they see your IP address, but nothing you say or type.
+            If your device’s own voice is used instead, some browsers (such as Chrome and Edge) send the tutor’s
+            words to Google or Microsoft to be read aloud.
           </li>
           <li>
             <strong>YouTube</strong>: only if a study video opens. It plays in YouTube’s privacy-enhanced player.

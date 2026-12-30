@@ -27,10 +27,12 @@ export interface CallState {
   board: Board;
   video: CallVideo | null;
   problem: { code: string; message: string } | null;
+  /** The microphone keeps picking up the tutor's own voice. */
+  echo: false | 'some' | 'constant';
 }
 
 export const START: CallState = {
-  phase: 'idle', loaded: 0, voice: 'heart', mic: 'on', lines: [], board: EMPTY_BOARD, video: null, problem: null,
+  phase: 'idle', loaded: 0, voice: 'heart', mic: 'on', lines: [], board: EMPTY_BOARD, video: null, problem: null, echo: false,
 };
 
 interface HistoryTurn { role: 'student' | 'tutor'; text: string; cutOff?: boolean }
@@ -51,7 +53,11 @@ interface Turn {
   previous: Turn | null;
 }
 
-const NUDGE_AFTER_MS = 30_000;
+const TUTOR_URL = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/voice-tutor`;
+const NUDGE_AFTER_MS = 40_000;
+/** This many false interruptions and the microphone must be hearing the speakers. */
+const ECHOES = 2;
+const TOO_MANY_ECHOES = 4;
 const HANG_UP_AFTER_MS = 150_000;
 const MAX_SAMPLES = 16000 * 58;
 /** Errors that end the call: trying again would not help. */
@@ -71,6 +77,9 @@ export class TutorCall {
   private nudged = false;
   private lineId = 1;
   private useDeviceVoice: (() => void) | null = null;
+  private falseCutIns = 0;
+  private heartArrived = false;
+  private wakeLock: { release(): Promise<void> } | null = null;
 
   constructor(private topic: string, private onChange: (s: CallState) => void) {}
 
@@ -86,6 +95,13 @@ export class TutorCall {
     const ctx = new AudioContext();
     this.ctx = ctx;
     void ctx.resume();
+    // A phone call or a locked screen can stop the sound; start it again afterwards.
+    ctx.onstatechange = () => { if (!this.over && ctx.state !== 'running' && ctx.state !== 'closed') void ctx.resume().catch(() => {}); };
+    const nav = navigator as { audioSession?: { type: string }; wakeLock?: { request(t: 'screen'): Promise<{ release(): Promise<void> }> } };
+    if (nav.audioSession) nav.audioSession.type = 'play-and-record';
+    void nav.wakeLock?.request('screen').then((l) => { if (this.over) void l.release(); else this.wakeLock = l; }).catch(() => {});
+    // Wake the server now, so the first answer isn't the slow one.
+    void fetch(TUTOR_URL, { method: 'OPTIONS' }).catch(() => {});
     const micAsked = navigator.mediaDevices?.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
     }).catch(() => null) ?? Promise.resolve(null);
@@ -95,12 +111,16 @@ export class TutorCall {
     const voice = (async () => {
       if (!(await canUseHeart())) return;
       const skip = new Promise<'skip'>((r) => { this.useDeviceVoice = () => r('skip'); });
-      const got = await Promise.race([loadHeart((v) => { if (!this.over) this.set({ loaded: v }); }), skip]).catch(() => 'skip' as const);
+      const loading = loadHeart((v) => { if (this.state.phase === 'loading') this.set({ loaded: v }); });
+      // If they start without it, move to the good voice as soon as it is here.
+      void loading.then(() => { this.heartArrived = true; if (this.state.phase === 'listening') this.betterVoice(); }, () => {});
+      const got = await Promise.race([loading, skip]).catch(() => 'skip' as const);
       if (got !== 'skip') speaker.useHeart();
     })();
 
     this.stream = await micAsked;
     if (this.over) { this.stream?.getTracks().forEach((t) => t.stop()); return; }
+    this.stream?.getAudioTracks()[0]?.addEventListener('ended', () => { if (!this.over) this.set({ mic: 'blocked' }); });
     if (this.stream) {
       try {
         this.ears = await openEars(this.stream, ctx, {
@@ -124,6 +144,7 @@ export class TutorCall {
       if (this.state.phase !== 'hearing') this.set({ phase: 'speaking' });
     };
     speaker.onIdle = () => this.tutorFinished();
+    speaker.onTooSlow = () => { this.heartArrived = false; this.set({ voice: 'device' }); };
     await this.ears?.listen(true);
     this.sayLocal(this.topic
       ? `Hey! So, ${this.topic}. Tell me what you already know about it, even if it's messy.`
@@ -173,6 +194,7 @@ export class TutorCall {
     this.speaker?.close();
     this.ears?.close();
     this.stream?.getTracks().forEach((t) => t.stop());
+    void this.wakeLock?.release().catch(() => {});
     void this.ctx?.close().catch(() => {});
     this.set({ phase: 'ended', video: null });
   }
@@ -259,7 +281,7 @@ export class TutorCall {
       return;
     }
     if (turn.abort.signal.aborted) return;
-    if (ignored) { this.carryOn(previous); return; }
+    if (ignored) { this.carryOn(previous, cutIn); return; }
     this.perform(turn, reader.end());
     turn.finished = true;
     turn.previous = null;
@@ -276,7 +298,15 @@ export class TutorCall {
   }
 
   /** It was only a noise: go back to whatever was happening. */
-  private carryOn(previous: Turn | null) {
+  private carryOn(previous: Turn | null, wasCutIn: boolean) {
+    if (wasCutIn) this.falseCutIns++;
+    if (wasCutIn && this.falseCutIns === ECHOES) {
+      this.ears?.hearsItself();
+      this.set({ echo: 'some' });
+    } else if (wasCutIn && this.falseCutIns === TOO_MANY_ECHOES) {
+      this.ears?.takeTurns();
+      this.set({ echo: 'constant' });
+    }
     this.turn = previous && !previous.abort.signal.aborted ? previous : null;
     const waiting = !!this.turn && !this.turn.finished && !this.speaker?.busy;
     this.set({ phase: waiting ? 'thinking' : 'listening' });
@@ -382,8 +412,15 @@ export class TutorCall {
   }
   private restPhase(): Phase { return this.turn && !this.turn.finished ? 'thinking' : this.speaker?.busy ? 'speaking' : 'listening'; }
 
+  private betterVoice() {
+    if (!this.heartArrived || this.over || !this.speaker || this.speaker.busy) return;
+    this.speaker.useHeart();
+    if (this.state.voice !== this.speaker.kind) this.set({ voice: this.speaker.kind });
+  }
+
   private rest() {
     if (this.over) return;
+    this.betterVoice();
     this.ears?.tutorTalking(false);
     this.set({ phase: 'listening' });
     this.clearQuiet();
@@ -416,7 +453,7 @@ async function* openTurn(form: FormData, signal: AbortSignal): AsyncGenerator<Tu
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new TurnError('signin', 'Please sign in again and retry.');
-  const res = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/voice-tutor`, {
+  const res = await fetch(TUTOR_URL, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '' },
     body: form,

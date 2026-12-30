@@ -13,18 +13,25 @@ export type ReplyPart =
 /** Stage directions such as "(Wait for you to answer.)", which must never be read out. */
 const ASIDE = /\(\s*(?:I.ll |I will )?(?:wait|paus|smil|laugh|chuckl|nod|sigh|point|draw|give it a (?:try|go)|take your time)[^()]*(?:\)|$)|^\s*\)/gi;
 
+/** "Which two numbers? Right, 3 and 4." The student never got to answer. */
+const OWN_ANSWER = /^(?:right|exactly|yes|yep|correct|great|perfect|nice|well done|good job|that.s (?:right|it|correct)|you got it)\b/i;
+
 const DRAWS = new RegExp(`^(?:${BOARD_COMMANDS})$`);
 
 /** The first sentence may start at a comma once this long, so there is less waiting. */
-const FIRST_CHUNK = 45;
+const FIRST_CHUNK = 28;
 const LONG_SENTENCE = 220;
 const ABBREVIATION = /(?:\b(?:e\.g|i\.e|etc|vs|Dr|Mr|Mrs|Ms|Prof|St|approx|no|fig)|\b[A-Z])\.$/i;
 
 export class ReplyReader {
   private buffer = '';
   private spoke = false;
+  private asked = false;
+  /** The tutor started answering its own question: ignore the rest. */
+  private over = false;
 
   push(delta: string): ReplyPart[] {
+    if (this.over) return [];
     this.buffer += delta;
     return this.read(false);
   }
@@ -56,6 +63,12 @@ export class ReplyReader {
       const text = tidy(speech.slice(0, cut));
       this.buffer = this.buffer.slice(cut).trimStart();
       if (text) {
+        if (this.asked && OWN_ANSWER.test(text)) {
+          this.over = true;
+          this.buffer = '';
+          break;
+        }
+        this.asked = /\?["'”’)]*$/.test(text);
         out.push({ type: 'say', text });
         this.spoke = true;
       }
@@ -76,7 +89,7 @@ function readMarker(inside: string): ReplyPart | null {
 
 /** Where the first sayable piece of `s` ends, or 0 to wait for more. */
 function sentenceEnd(s: string, complete: boolean, spoke: boolean): number {
-  const stop = /[.!?…]+["'”’)]*(?=\s)|\n+/g;
+  const stop = /[.!?…]+["'”’)]*(?=\s)|[!?]+(?=[A-Z])|\n+/g;
   let m: RegExpExecArray | null;
   while ((m = stop.exec(s))) {
     const end = m.index + m[0].length;
@@ -90,10 +103,10 @@ function sentenceEnd(s: string, complete: boolean, spoke: boolean): number {
   if (complete) return s.length;
   const limit = spoke ? LONG_SENTENCE : FIRST_CHUNK;
   if (s.length > limit) {
-    const comma = /[,;:—](?=\s)/g;
-    comma.lastIndex = spoke ? Math.floor(limit / 2) : 18;
+    const comma = /[,;:](?=\s)|—|\s–(?=\s)/g;
+    comma.lastIndex = spoke ? Math.floor(limit / 2) : 10;
     const c = comma.exec(s);
-    if (c) return c.index + 1;
+    if (c) return c.index + c[0].length;
   }
   return 0;
 }

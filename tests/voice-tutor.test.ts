@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { heardPart, ReplyReader, toWav } from '@/lib/voice-tutor/reply';
 import { cleanHeard, cleanHistory, isEcho, isListeningNoise, systemPrompt, toMessages } from '../supabase/functions/voice-tutor/rules';
+import { isHandheld, pickVoice } from '@/lib/voice-tutor/speaker';
 import { curvePath, draw, EMPTY_BOARD, graphFrame, mathPieces, placeLabels, ticks } from '@/lib/voice-tutor/board';
 import { getEntitlements } from '@/lib/entitlements';
 import { phonemize, normalize, setLexicon } from '../public/voice/kokoro-g2p.js';
@@ -179,4 +180,42 @@ it('writes a WAV header the speech model accepts', async () => {
   const b = toWav(new Float32Array(1600));
   expect(b.size).toBe(44 + 3200);
   expect(b.type).toBe('audio/wav');
+});
+
+describe('real-room problems', () => {
+  const saying = 'First, we look for two numbers that multiply to six and add to minus five.';
+  it('spots an echo even when the microphone garbled a word', () => {
+    expect(isEcho('look for 2 numbers that multiply to 6 and had to minus 5', saying)).toBe(true);
+    expect(isEcho('so x squared plus 5', 'Write x^2 + 5 = 9')).toBe(false);
+    expect(isEcho('x squared plus five', 'Write x^2 + 5 = 9')).toBe(true);
+  });
+  it('never mistakes a student asking about those words for an echo', () => {
+    for (const s of ['why multiply to six and add', 'what do you mean multiply to six', 'is it two and three then', 'wait two numbers that multiply to six', 'multiply to six but how']) {
+      expect(isEcho(s, saying), s).toBe(false);
+    }
+  });
+  it('starts talking early, at the first natural pause', () => {
+    const first = (t: string) => new ReplyReader().push(t).find((p) => p.type === 'say');
+    expect(first('Good question. Factorising means')).toEqual({ type: 'say', text: 'Good question.' });
+    expect(first('Sure thing—factorising means writing it')).toEqual({ type: 'say', text: 'Sure thing—' });
+  });
+  it('uses the device voice on phones and tablets only', () => {
+    expect(isHandheld({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)' })).toBe(true);
+    expect(isHandheld({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', maxTouchPoints: 5 })).toBe(true);
+    expect(isHandheld({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', maxTouchPoints: 0 })).toBe(false);
+    expect(isHandheld({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', maxTouchPoints: 10 })).toBe(false);
+  });
+  it('picks a natural female English voice when there is one', () => {
+    const v = (name: string, lang = 'en-US') => ({ name, lang });
+    expect(pickVoice([v('Albert'), v('Samantha'), v('Anna', 'de-DE')])?.name).toBe('Samantha');
+    expect(pickVoice([v('Microsoft David'), v('Microsoft Zira'), v('Microsoft Ava Online (Natural)')])?.name).toBe('Microsoft Ava Online (Natural)');
+    expect(pickVoice([v('Anna', 'de-DE')])).toBeUndefined();
+  });
+  it('stops when the tutor starts answering its own question', () => {
+    const r = new ReplyReader();
+    const said = [...r.push('Close. Which two multiply to 12?Right, 3 and 4 work. So x is 3. [[write: x = 3]]'), ...r.end()];
+    expect(said).toEqual([{ type: 'say', text: 'Close.' }, { type: 'say', text: 'Which two multiply to 12?' }]);
+    const ok = new ReplyReader();
+    expect([...ok.push('Does that click? Or shall we draw it?'), ...ok.end()]).toHaveLength(2);
+  });
 });
