@@ -1,6 +1,7 @@
 'use client';
 
-import { safeNextPath } from '@/lib/safe-next';
+import { afterGooglePath } from '@/lib/first-sign-in';
+import type { User } from '@supabase/supabase-js';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AlertCircle } from 'lucide-react';
@@ -29,21 +30,19 @@ export default function OAuthReturnPage() {
       return;
     }
 
-    const go = () => {
+    const go = (user: User) => {
       if (settled) return;
       settled = true;
       markPersistentLogin();
-      const next = url.searchParams.get('next');
-      const safeNext = safeNextPath(next);
       // Full navigation so the app starts with the freshly stored session.
-      window.location.replace(safeNext || peekLastRoute() || '/app');
+      window.location.replace(afterGooglePath(user, url.searchParams.get('next'), peekLastRoute()));
     };
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session) go();
+      if (session) go(session.user);
     });
     supabase.auth.getSession().then(({ data }) => {
-      if (data.session) go();
+      if (data.session) go(data.session.user);
     });
     const timer = window.setTimeout(() => {
       if (!settled) setError('We couldn’t finish signing you in with Google. Please try again.');

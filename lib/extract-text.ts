@@ -100,7 +100,8 @@ async function readPdf(file: File): Promise<string> {
   pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.js';
   let pdf;
   try {
-    pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    // isEvalSupported: false stops a booby-trapped PDF running its own code (CVE-2024-4367).
+    pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
   } catch (e) {
     const name = e instanceof Error ? e.name : '';
     if (name === 'PasswordException') throw new ExtractError('This PDF is password-protected. Remove the password and try again.');

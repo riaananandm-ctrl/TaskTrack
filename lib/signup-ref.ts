@@ -44,14 +44,19 @@ export function storedSignupRef(now = Date.now()): string | null {
   }
 }
 
-/** Sends the saved tag for the signed-in student, once. */
+/**
+ * Sends the saved tag for the signed-in student, once. The tag is only forgotten after
+ * the server has it: the Google return page moves on straight away, which can cancel the
+ * request, and the next page then sends it again (the server ignores repeats).
+ */
 export async function reportSignupRef(client: SupabaseClient): Promise<void> {
   const ref = storedSignupRef();
   if (!ref) return;
+  const { error } = await client.rpc('record_signup_ref', { p_ref: ref });
+  if (error) return;
   try {
     localStorage.removeItem(KEY);
   } catch {
     // ignore
   }
-  await client.rpc('record_signup_ref', { p_ref: ref });
 }

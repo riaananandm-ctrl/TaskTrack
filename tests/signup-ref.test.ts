@@ -39,6 +39,19 @@ describe('signup ref', () => {
     expect(rpc).toHaveBeenCalledWith('record_signup_ref', { p_ref: 'meta' });
   });
 
+  test('keeps the ref when saving fails or is cut off, so the next page can retry', async () => {
+    captureSignupRef('?ref=i-abc1234');
+    await reportSignupRef({ rpc: vi.fn().mockResolvedValue({ error: { message: 'offline' } }) } as never);
+    expect(storedSignupRef()).toBe('i-abc1234');
+    // Leaving the page mid-request: the promise never settles.
+    void reportSignupRef({ rpc: vi.fn().mockReturnValue(new Promise(() => {})) } as never);
+    expect(storedSignupRef()).toBe('i-abc1234');
+    const rpc = vi.fn().mockResolvedValue({ error: null });
+    await reportSignupRef({ rpc } as never);
+    expect(rpc).toHaveBeenCalledWith('record_signup_ref', { p_ref: 'i-abc1234' });
+    expect(storedSignupRef()).toBeNull();
+  });
+
   test('does nothing without a ref', async () => {
     const rpc = vi.fn();
     await reportSignupRef({ rpc } as never);
