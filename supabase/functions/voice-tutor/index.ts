@@ -26,7 +26,8 @@ const corsHeaders = {
 
 const COST = 1;
 const MAX_AUDIO_BYTES = 2_000_000; // about 60 seconds of 16 kHz mono WAV
-const MAX_REPLY_TOKENS = 1600;
+// Groq may count this against the per-minute limit up front, so keep it near what a turn needs.
+const MAX_REPLY_TOKENS = 1000;
 const HEAR_TIMEOUT_MS = 15_000;
 const REPLY_TIMEOUT_MS = 30_000;
 
