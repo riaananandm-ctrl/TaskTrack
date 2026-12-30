@@ -372,7 +372,7 @@ export default function SettingsPage() {
                 <BookOpen className="w-4 h-4" /> Manage subjects
               </Link>
               <Link href="/starter" className="flex items-center gap-2 text-sm text-primary hover:underline">
-                <Sparkles className="w-4 h-4" /> Show me how to use TaskTrack
+                <Sparkles className="w-4 h-4" /> Go through setup again
               </Link>
               <button
                 type="button"

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -38,15 +38,9 @@ I have not included my password, calendar subscription link, reset link, or priv
 
 const HELP_STEPS = [
   'Open ManageBac and log in.',
-  'Go to your Calendar.',
-  'Open your full calendar if necessary.',
-  'Click “Subscribe to Calendar”.',
-  'Copy the calendar subscription link/URL.',
-  'Return to TaskTrack.',
-  'Paste the link into the ManageBac calendar link field.',
-  'Click “Connect ManageBac” or “Import Calendar”.',
-  'Wait for TaskTrack to import your deadlines.',
-  'Confirm the imported tasks appear in Tasks, Planning, and Calendar.',
+  'Go to your Calendar. Open the full calendar if you only see a small one.',
+  'Click “Subscribe to Calendar” and copy the link.',
+  'Come back to TaskTrack, paste the link and press Connect.',
 ];
 
 export function ManageBacHelpButton({
@@ -196,57 +190,5 @@ export function ManageBacHelpDialog({
         </div>
       </DialogContent>
     </Dialog>
-  );
-}
-
-/**
- * Shows a one-time dismissible tooltip on first visit.
- * Stores dismissal in localStorage — no database needed.
- */
-export function FirstVisitHelpTooltip({ children }: { children: React.ReactNode }) {
-  const [show, setShow] = useState(false);
-
-  useEffect(() => {
-    try {
-      const seen = localStorage.getItem('tasktrack:managebac-help-tooltip-seen');
-      if (!seen) {
-        const timer = setTimeout(() => setShow(true), 2000);
-        return () => clearTimeout(timer);
-      }
-    } catch {
-      // localStorage blocked — skip tooltip.
-    }
-  }, []);
-
-  const dismiss = () => {
-    setShow(false);
-    try {
-      localStorage.setItem('tasktrack:managebac-help-tooltip-seen', 'true');
-    } catch {
-      // localStorage blocked.
-    }
-  };
-
-  if (!show) return <>{children}</>;
-
-  return (
-    <div className="relative inline-block">
-      {children}
-      <div className="absolute top-full left-0 mt-2 z-50 w-64 animate-fade-in">
-        <div className="rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs p-3 shadow-lg">
-          <p className="font-medium mb-1">Confused about setup? Get help here.</p>
-          <p className="opacity-80 mb-2">Click this link for step-by-step instructions and contact options.</p>
-          <div className="flex justify-end">
-            <button
-              onClick={dismiss}
-              className="text-xs font-medium underline hover:no-underline"
-            >
-              Got it
-            </button>
-          </div>
-        </div>
-        <div className="absolute -top-1 left-4 w-2 h-2 bg-slate-900 dark:bg-slate-100 rotate-45" />
-      </div>
-    </div>
   );
 }
