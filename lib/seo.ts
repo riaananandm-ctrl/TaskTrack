@@ -8,13 +8,14 @@ export const SOCIAL_LINKS = [
 
 /** Riaan Anand Mura's own profiles, kept apart from TaskTrack's so search engines link them to the person. */
 export const FOUNDER_EMAIL = 'riaananandm@sis.edu.in';
+export const FOUNDER_SITE = 'https://riaananandm-ctrl.github.io/';
 export const FOUNDER_LINKS = [
   { name: 'GitHub', url: 'https://github.com/riaananandm-ctrl' },
   { name: 'LinkedIn', url: 'https://www.linkedin.com/in/riaan-mura-689555319' },
 ] as const;
 
-export const FOUNDERS: readonly { name: string; role: string; email?: string; sameAs?: string[] }[] = [
-  { name: 'Riaan Anand Mura', role: 'Founder', email: FOUNDER_EMAIL, sameAs: FOUNDER_LINKS.map((l) => l.url) },
+export const FOUNDERS: readonly { name: string; role: string; email?: string; url?: string; sameAs?: string[] }[] = [
+  { name: 'Riaan Anand Mura', role: 'Founder', email: FOUNDER_EMAIL, url: FOUNDER_SITE, sameAs: FOUNDER_LINKS.map((l) => l.url) },
   { name: 'Vayun Gottumukkala', role: 'Co-founder' },
 ];
 
@@ -30,6 +31,7 @@ export const ORGANIZATION_LD = {
     name: f.name,
     jobTitle: `${f.role}, TaskTrack`,
     ...(f.email && { email: f.email }),
+    ...(f.url && { url: f.url }),
     ...(f.sameAs && { sameAs: f.sameAs }),
   })),
 };

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { LegalPage, Section } from '@/components/legal-page';
-import { FOUNDER_LINKS } from '@/lib/seo';
+import { FOUNDER_LINKS, FOUNDER_SITE } from '@/lib/seo';
 
 export const metadata = { title: 'Contact Us | TaskTrack' };
 
@@ -32,6 +32,9 @@ export default function ContactPage() {
       <Section title="Founder">
         <p>Riaan Anand Mura, founder of TaskTrack, is also on:</p>
         <ul>
+          <li>
+            <a href={FOUNDER_SITE} target="_blank" rel="noopener me">Personal website</a>
+          </li>
           {FOUNDER_LINKS.map((l) => (
             <li key={l.url}>
               <a href={l.url} target="_blank" rel="noopener me">{l.name}</a>

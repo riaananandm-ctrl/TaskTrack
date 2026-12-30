@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { FeaturePage } from '@/components/landing/feature-page';
-import { FOUNDER_EMAIL, FOUNDER_LINKS } from '@/lib/seo';
+import { FOUNDER_EMAIL, FOUNDER_LINKS, FOUNDER_SITE } from '@/lib/seo';
 
 const LINK = 'font-medium text-[#315EDB] hover:underline';
 
@@ -34,7 +34,8 @@ export default function Page() {
                     {l.name === 'GitHub' ? ' and ' : ', or email '}
                   </span>
                 ))}
-                <a href={`mailto:${FOUNDER_EMAIL}`} className={LINK}>{FOUNDER_EMAIL}</a>.
+                <a href={`mailto:${FOUNDER_EMAIL}`} className={LINK}>{FOUNDER_EMAIL}</a>. There is more on{' '}
+                <a href={FOUNDER_SITE} target="_blank" rel="noopener me" className={LINK}>Riaan Anand Mura&rsquo;s website</a>.
               </li>
               <li>
                 <strong>Vayun Gottumukkala</strong>, co-founder.
