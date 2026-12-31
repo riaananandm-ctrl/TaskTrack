@@ -46,6 +46,8 @@ export interface Board {
   /** The words it pointed at, to light one box of a diagram. */
   focusWords?: string;
   sketch: (Sketch & { id: number })[];
+  /** The sketch is a ready-made picture, so the tutor's next sketch replaces it. */
+  ready?: boolean;
   graphs: (Graph & { id: number })[];
   /** The commands on the board now, sent back so the tutor remembers what it drew. */
   source: string[];
@@ -69,6 +71,9 @@ function readColour(word: string): Colour | null {
     ? NEAREST.find(([re]) => re.test(name))?.[1] ?? null : null;
 }
 const GRAPH_COLOURS: Colour[] = ['blue', 'red', 'green', 'purple'];
+/** What the tutor is told about the sketch area. */
+const SKETCHED = /^(picture|line|arrow|rect|circle|ellipse|text|path): /;
+
 const MAX = { writing: 14, sketch: 80, graphs: 4, notes: 4 };
 const NOTE_COLOURS = new Set<string>(['yellow', 'pink', 'blue', 'green', 'orange', 'purple']);
 export const BOARD_COMMANDS = 'title|write|show|step|why|answer|note|highlight|flow|cycle|mindmap|table|graph|picture|line|arrow|rect|circle|ellipse|text|path|clear';
@@ -111,11 +116,13 @@ export function draw(board: Board, command: string, args: string): Board {
     const found = findPicture(parts[0]);
     if (!found) return board;
     // It takes the whole sketch area. The tutor is told the labels, so it can talk about the parts.
-    const drawn = found.commands.reduce((b, c) => draw(b, c.slice(0, c.indexOf(':')), c.slice(c.indexOf(':') + 1)), { ...board, sketch: [] as Board['sketch'] });
+    const drawn = found.commands.reduce<Board>((b, c) => draw(b, c.slice(0, c.indexOf(':')), c.slice(c.indexOf(':') + 1)), { ...board, ready: false, sketch: [] });
     const labels = drawn.sketch.map(labelOf).filter(Boolean).join(', ');
-    return { ...drawn, source: [...board.source, `picture: ${found.name} | labels: ${labels}`].slice(-40) };
+    return { ...drawn, ready: true, source: [...board.source.filter((l) => !SKETCHED.test(l)), `picture: ${found.name} | labels: ${labels}`].slice(-40) };
   }
   const sketch = readSketch(kind, parts);
+  // The tutor often forgets to clear a ready-made picture before sketching something else.
+  if (sketch && board.ready) return draw({ ...board, ready: false, sketch: [], source: board.source.filter((l) => !SKETCHED.test(l)) }, command, args);
   // "text: … | Nucleus" after a circle already labelled nucleus would write it twice.
   if (sketch?.kind === 'text' && board.sketch.some((s) => labelOf(s)?.toLowerCase() === sketch.text.toLowerCase())) return board;
   return sketch ? { ...board, count: id, source, focus: null, sketch: [...board.sketch, { ...sketch, id }].slice(-MAX.sketch) } : board;

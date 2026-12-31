@@ -140,6 +140,14 @@ describe('ready-made pictures', () => {
     expect(b.source[b.source.length - 1]).toMatch(/^picture: forces \| labels: .*friction/);
     expect(picture('dragon')).toBe(EMPTY_BOARD);
   });
+  it('gives way to the next sketch, on the board and in what the tutor is told', () => {
+    const noted = draw(draw(picture('supply and demand'), 'note', 'P is the price'), 'circle', '50,50 12 | sun');
+    expect(noted.sketch).toHaveLength(1);
+    expect(noted.notes).toHaveLength(1);
+    expect(noted.source.join()).not.toContain('picture');
+    expect(draw(noted, 'line', '10,10 20,20').sketch).toHaveLength(2);
+    expect(draw(noted, 'picture', 'wave').source.join()).not.toContain('sun');
+  });
   it('is offered to the tutor by the same names, and the server remembers it', () => {
     for (const name of Object.keys(PICTURES)) expect(systemPrompt('')).toContain(name);
     const kept = /\.filter\(\(l\) => \/\^\(([^)]*)\)/.exec(readFileSync('supabase/functions/voice-tutor/index.ts', 'utf8'))![1].split('|');
@@ -155,6 +163,7 @@ describe('ready-made pictures', () => {
     expect(pick('What does an atom look like?')).toBe('atom');
     expect(pick('What forces act on a book? Draw a free body diagram')).toBe('forces');
     expect(pick('How are bulbs in parallel different?')).toBe('parallel circuit');
+    expect(pick('draw how light bends going from air into water')).toBe('refraction');
     expect(pick('What is supply and demand?')).toBe('supply and demand');
     for (const no of ['draw photosynthesis as a flow diagram', 'What is a circle?', 'balance the atoms on each side', 'who was in the French Revolution', 'a series of numbers', 'graph the wavelength']) expect(pick(no), no).toBeUndefined();
     expect(pick('Explain photosynthesis', 'picture: photosynthesis | labels: x')).toBeUndefined();

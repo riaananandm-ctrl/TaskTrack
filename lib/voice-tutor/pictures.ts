@@ -75,6 +75,13 @@ export const PICTURES: Record<string, string[]> = {
     'circle: 15,50 1 | black | fill', 'circle: 85,50 1 | black | fill', 'text: 50,63 | bulb 1', 'text: 50,92 | bulb 2', 'text: 50,100 | each branch gets the full voltage',
   ],
   wave: wave(),
+  // 45 degrees in air becomes 32 degrees in water (refractive index 1.33).
+  refraction: [
+    'rect: 0,50 100,42 | blue | fill', 'line: 50,9 50,90 | grey', 'arrow: 15,15 50,50 | red', 'arrow: 50,50 75,90 | red',
+    'path: M50 38 A12 12 0 0 0 41.5 41.5', 'path: M50 62 A12 12 0 0 0 56.4 60.2',
+    'text: 50,4 | normal | grey', 'text: 16,36 | incident ray | red', 'text: 80,61 | refracted ray | red', 'text: 88,44 | air', 'text: 88,84 | water | blue',
+    'text: 44,32 | i', 'text: 55,69 | r', 'text: 50,98 | slows down, bends towards normal',
+  ],
   photosynthesis: [
     'path: M20 47 C30 22 70 22 82 47 C70 72 30 72 20 47 Z | green | fill', 'line: 20,47 82,47 | green', 'arrow: 20,10 36,28 | orange', 'arrow: 2,47 17,47 | grey',
     'arrow: 50,84 50,68 | blue', 'arrow: 68,28 84,11 | red', 'arrow: 80,56 90,68 | purple',
@@ -89,7 +96,7 @@ export const PICTURES: Record<string, string[]> = {
 
 /** Other words the tutor may use for the same picture. */
 const ALSO: [RegExp, string][] = [
-  [/circle|pi ?r|πr/, 'circle area'], [/triangle|trig|soh/, 'right triangle'], [/plant cell/, 'plant cell'], [/animal cell/, 'animal cell'], [/atom|electron shell/, 'atom'],
+  [/refract|snell/, 'refraction'], [/circle|pi ?r|πr/, 'circle area'], [/triangle|trig|soh/, 'right triangle'], [/plant cell/, 'plant cell'], [/animal cell/, 'animal cell'], [/atom|electron shell/, 'atom'],
   [/free.?body|force/, 'forces'], [/parallel circuit/, 'parallel circuit'], [/circuit/, 'series circuit'], [/wave/, 'wave'], [/photosynth/, 'photosynthesis'], [/supply|demand/, 'supply and demand'],
 ];
 
