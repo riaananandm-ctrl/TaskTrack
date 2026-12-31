@@ -150,9 +150,13 @@ describe('ready-made pictures', () => {
   });
   it('starts a new page for a new topic, but stays beside working', () => {
     const old = draw(draw(EMPTY_BOARD, 'title', 'Simple Pendulum'), 'note', 'The bob swings');
-    expect(needsNewPage(old, 'photosynthesis')).toBe(true);
-    expect(needsNewPage(draw(old, 'write', 'sin x = 3/5'), 'right triangle')).toBe(false);
-    expect([needsNewPage(EMPTY_BOARD, 'atom'), needsNewPage(old, 'dragon')]).toEqual([false, false]);
+    const working = draw(old, 'write', 'sin x = 3/5');
+    expect(needsNewPage(old, 'picture', 'photosynthesis', 'Explain photosynthesis')).toBe(true);
+    expect(needsNewPage(working, 'picture', 'right triangle', 'show me the triangle')).toBe(false);
+    expect(needsNewPage(working, 'title', 'Atoms', 'New topic: atoms')).toBe(true);
+    expect(needsNewPage(old, 'line', '50,20 50,70', 'Now draw a volcano and label its parts')).toBe(true);
+    for (const more of ['draw an arrow for gravity', 'can you add the angle', 'draw the forces on it', 'what does the bob do?']) expect(needsNewPage(old, 'arrow', '50,50 50,80', more), more).toBe(false);
+    expect([needsNewPage(EMPTY_BOARD, 'picture', 'atom', 'draw an atom'), needsNewPage(old, 'picture', 'dragon', 'dragons?')]).toEqual([false, false]);
   });
   it('leaves the tutor to plan a sketch only when nothing ready-made fits', () => {
     for (const yes of ['Sketch a simple pendulum and label its parts.', 'draw a volcano']) expect(mustSketch(yes), yes).toBe(true);

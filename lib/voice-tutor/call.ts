@@ -55,6 +55,8 @@ interface Turn {
   /** Everything the tutor meant to say. */
   text: string;
   lineId: number | null;
+  /** What the student said. */
+  asked?: string;
   /** Something from this turn is on the board. */
   drew?: boolean;
   video: string | null;
@@ -333,6 +335,7 @@ export class TutorCall {
         if (event.error) throw new TurnError(event.error.code, event.error.message);
         if (event.heard) {
           turn.heard = true;
+          turn.asked = event.heard;
           this.takeTurn(previous, event.heard);
         }
         if (event.t) {
@@ -389,12 +392,11 @@ export class TutorCall {
       } else if (part.type === 'draw') {
         // Wait for the words before it, so the drawing appears as it is explained.
         this.speaker?.then(() => {
-          if (part.command === 'clear') this.newPage();
-          else {
-            if (part.command === 'picture' && !turn.drew && needsNewPage(this.state.board, part.args)) this.newPage();
-            this.set({ board: draw(this.state.board, part.command, part.args) });
-          }
-          turn.drew = true;
+          const { board } = this.state;
+          const pointing = part.command === 'highlight';
+          if (part.command === 'clear' || (!pointing && !turn.drew && needsNewPage(board, part.command, part.args, turn.asked ?? ''))) this.newPage();
+          if (part.command !== 'clear') this.set({ board: draw(this.state.board, part.command, part.args) });
+          if (!pointing) turn.drew = true;
         });
       } else if (!turn.video) {
         turn.video = part.query;

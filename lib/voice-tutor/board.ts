@@ -82,9 +82,20 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(Math.max(n, lo), h
 const numbers = (s: string) => (s.match(/-?\d*\.?\d+/g) ?? []).map((n) => clamp(Number(n), -20, 120));
 
 /** The board after one command, or the same board if the command made no sense. */
-/** A ready-made picture for a new topic gets its own page, unless there is working on the board to keep beside it. */
-export function needsNewPage(board: Board, picture: string): boolean {
-  return board.source.length > 0 && !board.writing.length && !!findPicture(picture);
+/** The student is adding to the drawing they can see, not asking for another one. */
+const ADDING = /\b(add|also|it|that|this|again|arrows?|lines?|angles?|where)\b/;
+
+/**
+ * Whether the first thing the tutor draws in a turn belongs on a clean page. The tutor is told to
+ * clear the board itself but often forgets, and two drawings on top of each other teach nothing.
+ */
+export function needsNewPage(board: Board, command: string, args: string, asked: string): boolean {
+  if (!board.source.length) return false;
+  const said = asked.toLowerCase();
+  if (/\b(new|different|next|another) (topic|subject|question)\b/.test(said)) return true;
+  // Keep working on the board beside a drawing that helps with it.
+  if (board.writing.length) return false;
+  return (command === 'picture' && !!findPicture(args)) || (/\b(draw|sketch|diagram)\b/.test(said) && !ADDING.test(said));
 }
 
 export function draw(board: Board, command: string, args: string): Board {
