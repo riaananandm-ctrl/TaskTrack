@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { cleanHeard, cleanHistory, hearingHint, isEcho, isListeningNoise, systemPrompt, toMessages, type HeardSegment } from './rules.ts';
+import { cleanHeard, cleanHistory, hearingHint, isEcho, isListeningNoise, mustSketch, systemPrompt, toMessages, type HeardSegment } from './rules.ts';
 
 /**
  * Voice tutor (Premium and Max only): one turn of a live call.
@@ -28,6 +28,8 @@ const COST = 1;
 const MAX_AUDIO_BYTES = 2_000_000; // about 60 seconds of 16 kHz mono WAV
 // Groq may count this against the per-minute limit up front, so keep it near what a turn needs.
 const MAX_REPLY_TOKENS = 1000;
+// Working out where the parts of a drawing go takes more thinking.
+const MAX_SKETCH_TOKENS = 2000;
 const HEAR_TIMEOUT_MS = 15_000;
 const REPLY_TIMEOUT_MS = 30_000;
 
@@ -86,24 +88,24 @@ async function hear(key: string, audio: File, hint: string): Promise<string | nu
   return null;
 }
 
-function speedOptions(model: string): Record<string, unknown> {
-  if (model.startsWith('openai/gpt-oss')) return { reasoning_effort: 'low', include_reasoning: false };
+function speedOptions(model: string, sketching: boolean): Record<string, unknown> {
+  if (model.startsWith('openai/gpt-oss')) return { reasoning_effort: sketching ? 'medium' : 'low', include_reasoning: false };
   if (model.startsWith('qwen/')) return { reasoning_effort: 'none' };
   return { reasoning_effort: 'low' };
 }
 
-async function openReply(base: string, key: string, model: string, messages: unknown[]): Promise<ReadableStream<Uint8Array> | null> {
+async function openReply(base: string, key: string, model: string, messages: unknown[], sketching: boolean): Promise<ReadableStream<Uint8Array> | null> {
   const send = (extra: Record<string, unknown>) => fetch(`${base}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
     body: JSON.stringify({
       model, messages, temperature: 0.7, stream: true, stream_options: { include_usage: true },
-      max_completion_tokens: MAX_REPLY_TOKENS, ...extra,
+      max_completion_tokens: sketching ? MAX_SKETCH_TOKENS : MAX_REPLY_TOKENS, ...extra,
     }),
     signal: AbortSignal.timeout(REPLY_TIMEOUT_MS),
   });
   try {
-    let res = await send(speedOptions(model));
+    let res = await send(speedOptions(model, sketching));
     if (res.status === 400 || res.status === 422) {
       await res.body?.cancel();
       res = await send({});
@@ -243,7 +245,7 @@ Deno.serve(async (req: Request) => {
         let tokens = 0;
         for (const [base, key, model] of attempts) {
           if (gone) break;
-          const body = await openReply(base, key, model, messages);
+          const body = await openReply(base, key, model, messages, mustSketch(heard));
           if (!body) continue;
           try {
             tokens += await readReply(body, (t) => { said = true; send({ t }); });

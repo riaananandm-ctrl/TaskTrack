@@ -82,6 +82,11 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(Math.max(n, lo), h
 const numbers = (s: string) => (s.match(/-?\d*\.?\d+/g) ?? []).map((n) => clamp(Number(n), -20, 120));
 
 /** The board after one command, or the same board if the command made no sense. */
+/** A ready-made picture for a new topic gets its own page, unless there is working on the board to keep beside it. */
+export function needsNewPage(board: Board, picture: string): boolean {
+  return board.source.length > 0 && !board.writing.length && !!findPicture(picture);
+}
+
 export function draw(board: Board, command: string, args: string): Board {
   const kind = command.toLowerCase();
   if (kind === 'clear') return { ...EMPTY_BOARD, count: board.count + 1 };

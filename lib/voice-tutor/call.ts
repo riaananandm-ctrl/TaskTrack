@@ -1,7 +1,7 @@
 import { supabase } from '@/lib/supabase/client';
 import { announceCreditsChanged } from '@/lib/ai-credits';
 import { findVideo } from '@/lib/videos';
-import { draw, EMPTY_BOARD, type Board } from './board';
+import { draw, EMPTY_BOARD, needsNewPage, type Board } from './board';
 import { openEars, type Ears } from './ears';
 import { louder, ReplyReader, toWav } from './reply';
 import { canUseHeart, loadHeart, Speaker, type VoiceKind } from './speaker';
@@ -55,6 +55,8 @@ interface Turn {
   /** Everything the tutor meant to say. */
   text: string;
   lineId: number | null;
+  /** Something from this turn is on the board. */
+  drew?: boolean;
   video: string | null;
   /** The student spoke over the tutor. */
   cutIn: boolean;
@@ -388,7 +390,11 @@ export class TutorCall {
         // Wait for the words before it, so the drawing appears as it is explained.
         this.speaker?.then(() => {
           if (part.command === 'clear') this.newPage();
-          else this.set({ board: draw(this.state.board, part.command, part.args) });
+          else {
+            if (part.command === 'picture' && !turn.drew && needsNewPage(this.state.board, part.args)) this.newPage();
+            this.set({ board: draw(this.state.board, part.command, part.args) });
+          }
+          turn.drew = true;
         });
       } else if (!turn.video) {
         turn.video = part.query;

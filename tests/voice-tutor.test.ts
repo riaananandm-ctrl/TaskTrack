@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { heardPart, ReplyReader, toWav, dropSilence, louder, loudness } from '@/lib/voice-tutor/reply';
-import { cleanHeard, cleanHistory, hearingHint, isEcho, isListeningNoise, PICTURE_FACTS, pictureHint, systemPrompt, toMessages } from '../supabase/functions/voice-tutor/rules';
+import { cleanHeard, cleanHistory, hearingHint, isEcho, isListeningNoise, mustSketch, PICTURE_FACTS, pictureHint, systemPrompt, toMessages } from '../supabase/functions/voice-tutor/rules';
 import { isHandheld, pickVoice } from '@/lib/voice-tutor/speaker';
-import { curvePath, draw, EMPTY_BOARD, graphFrame, mathPieces, placeLabels, ticks, type Board } from '@/lib/voice-tutor/board';
+import { curvePath, draw, EMPTY_BOARD, graphFrame, mathPieces, needsNewPage, placeLabels, ticks, type Board } from '@/lib/voice-tutor/board';
 import { PICTURES } from '@/lib/voice-tutor/pictures';
 import { FINISHED_AFTER_MS } from '@/lib/voice-tutor/ears';
 import { layoutBoard, layoutDiagram, TALL, WIDE, type Box } from '@/lib/voice-tutor/layout';
@@ -147,6 +147,16 @@ describe('ready-made pictures', () => {
     expect(noted.source.join()).not.toContain('picture');
     expect(draw(noted, 'line', '10,10 20,20').sketch).toHaveLength(2);
     expect(draw(noted, 'picture', 'wave').source.join()).not.toContain('sun');
+  });
+  it('starts a new page for a new topic, but stays beside working', () => {
+    const old = draw(draw(EMPTY_BOARD, 'title', 'Simple Pendulum'), 'note', 'The bob swings');
+    expect(needsNewPage(old, 'photosynthesis')).toBe(true);
+    expect(needsNewPage(draw(old, 'write', 'sin x = 3/5'), 'right triangle')).toBe(false);
+    expect([needsNewPage(EMPTY_BOARD, 'atom'), needsNewPage(old, 'dragon')]).toEqual([false, false]);
+  });
+  it('leaves the tutor to plan a sketch only when nothing ready-made fits', () => {
+    for (const yes of ['Sketch a simple pendulum and label its parts.', 'draw a volcano']) expect(mustSketch(yes), yes).toBe(true);
+    for (const no of ['draw a plant cell', 'draw it as a flow diagram', 'what is a volcano?', 'graph y = x']) expect(mustSketch(no), no).toBe(false);
   });
   it('is offered to the tutor by the same names, and the server remembers it', () => {
     for (const name of Object.keys(PICTURES)) expect(systemPrompt('')).toContain(name);
