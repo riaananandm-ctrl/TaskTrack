@@ -236,7 +236,7 @@ Deno.serve(async (req: Request) => {
         reserved = true;
 
         const messages = [
-          { role: 'system', content: systemPrompt(topic, board, studentBoard, payload.studentDrew === true) }, ...toMessages(history), { role: 'user', content: heard },
+          { role: 'system', content: systemPrompt(topic, board, studentBoard, payload.studentDrew === true, heard) }, ...toMessages(history), { role: 'user', content: heard },
         ];
         const attempts: [string, string, string][] = TUTOR_MODELS.map((m) => [GROQ, groqKey, m]);
         if (geminiKey) for (const m of BACKUP_MODELS) attempts.push([GEMINI, geminiKey, m]);

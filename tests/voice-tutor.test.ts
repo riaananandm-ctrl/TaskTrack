@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { heardPart, ReplyReader, toWav, dropSilence, louder, loudness } from '@/lib/voice-tutor/reply';
-import { cleanHeard, cleanHistory, hearingHint, isEcho, isListeningNoise, systemPrompt, toMessages } from '../supabase/functions/voice-tutor/rules';
+import { cleanHeard, cleanHistory, hearingHint, isEcho, isListeningNoise, PICTURE_FACTS, pictureHint, systemPrompt, toMessages } from '../supabase/functions/voice-tutor/rules';
 import { isHandheld, pickVoice } from '@/lib/voice-tutor/speaker';
 import { curvePath, draw, EMPTY_BOARD, graphFrame, mathPieces, placeLabels, ticks, type Board } from '@/lib/voice-tutor/board';
 import { PICTURES } from '@/lib/voice-tutor/pictures';
@@ -144,6 +144,21 @@ describe('ready-made pictures', () => {
     for (const name of Object.keys(PICTURES)) expect(systemPrompt('')).toContain(name);
     const kept = /\.filter\(\(l\) => \/\^\(([^)]*)\)/.exec(readFileSync('supabase/functions/voice-tutor/index.ts', 'utf8'))![1].split('|');
     expect(kept).toContain('picture');
+  });
+  it('is chosen from what the student says, unless they want something else', () => {
+    expect(PICTURE_FACTS.map(([name]) => name).sort()).toEqual(Object.keys(PICTURES).sort());
+    const pick = (heard: string, board = '') => /picture: ([^\]]+)/.exec(pictureHint(heard, board))?.[1];
+    expect(pick('Draw a circle showing why its area is pi r squared.')).toBe('circle area');
+    expect(pick('Why is the area of a circle πr²?')).toBe('circle area');
+    expect(pick('What are the parts of a plant cell?')).toBe('plant cell');
+    expect(pick('Explain photosynthesis')).toBe('photosynthesis');
+    expect(pick('What does an atom look like?')).toBe('atom');
+    expect(pick('What forces act on a book? Draw a free body diagram')).toBe('forces');
+    expect(pick('How are bulbs in parallel different?')).toBe('parallel circuit');
+    expect(pick('What is supply and demand?')).toBe('supply and demand');
+    for (const no of ['draw photosynthesis as a flow diagram', 'What is a circle?', 'balance the atoms on each side', 'who was in the French Revolution', 'a series of numbers', 'graph the wavelength']) expect(pick(no), no).toBeUndefined();
+    expect(pick('Explain photosynthesis', 'picture: photosynthesis | labels: x')).toBeUndefined();
+    expect(systemPrompt('', '', '', false, 'draw a plant cell')).toContain('use [[picture: plant cell]]');
   });
   it('takes the example flow in full', () => {
     const flow = /\[\[flow: ([^\]]+)\]\]/.exec(systemPrompt(''))![1];
