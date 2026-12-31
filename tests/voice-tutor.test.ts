@@ -4,6 +4,7 @@ import { heardPart, ReplyReader, toWav, dropSilence, louder, loudness } from '@/
 import { cleanHeard, cleanHistory, hearingHint, isEcho, isListeningNoise, systemPrompt, toMessages } from '../supabase/functions/voice-tutor/rules';
 import { isHandheld, pickVoice } from '@/lib/voice-tutor/speaker';
 import { curvePath, draw, EMPTY_BOARD, graphFrame, mathPieces, placeLabels, ticks, type Board } from '@/lib/voice-tutor/board';
+import { PICTURES } from '@/lib/voice-tutor/pictures';
 import { FINISHED_AFTER_MS } from '@/lib/voice-tutor/ears';
 import { layoutBoard, layoutDiagram, TALL, WIDE, type Box } from '@/lib/voice-tutor/layout';
 import { getEntitlements } from '@/lib/entitlements';
@@ -112,6 +113,41 @@ describe('whiteboard', () => {
   it('writes powers and small numbers properly', () => {
     expect(mathPieces('x^2 + H_2O').map((p) => `${p.as}:${p.text}`)).toEqual(['normal:x', 'sup:2', 'normal: + H', 'sub:2', 'normal:O']);
     expect(mathPieces('10^-3 and e^(2x)').filter((p) => p.as === 'sup').map((p) => p.text)).toEqual(['-3', '2x']);
+  });
+});
+
+describe('ready-made pictures', () => {
+  const picture = (name: string) => draw(EMPTY_BOARD, 'picture', name);
+  it.each(Object.keys(PICTURES))('%s: every part is drawn and no labels touch', (name) => {
+    const b = picture(name);
+    expect(b.sketch).toHaveLength(PICTURES[name].length);
+    const labels = Array.from(placeLabels(b.sketch).values());
+    expect(labels.length).toBeGreaterThan(2);
+    for (const a of labels) {
+      const half = a.text.length * a.size * 0.28;
+      expect(a.x - half).toBeGreaterThan(-6);
+      expect(a.x + half).toBeLessThan(106);
+      for (const c of labels) {
+        if (a === c) continue;
+        const apart = Math.abs(a.x - c.x) > (a.text.length * a.size + c.text.length * c.size) * 0.28 || Math.abs(a.y - c.y) > (a.size + c.size) * 0.5;
+        expect(apart, `${a.text} / ${c.text}`).toBe(true);
+      }
+    }
+  });
+  it('is found by other names, takes the sketch area, and tells the tutor its labels', () => {
+    const b = draw(draw(EMPTY_BOARD, 'circle', '50,50 40 | area'), 'picture', 'Free-body diagram');
+    expect(b.sketch).toHaveLength(PICTURES.forces.length);
+    expect(b.source[b.source.length - 1]).toMatch(/^picture: forces \| labels: .*friction/);
+    expect(picture('dragon')).toBe(EMPTY_BOARD);
+  });
+  it('is offered to the tutor by the same names, and the server remembers it', () => {
+    for (const name of Object.keys(PICTURES)) expect(systemPrompt('')).toContain(name);
+    const kept = /\.filter\(\(l\) => \/\^\(([^)]*)\)/.exec(readFileSync('supabase/functions/voice-tutor/index.ts', 'utf8'))![1].split('|');
+    expect(kept).toContain('picture');
+  });
+  it('takes the example flow in full', () => {
+    const flow = /\[\[flow: ([^\]]+)\]\]/.exec(systemPrompt(''))![1];
+    expect(draw(EMPTY_BOARD, 'flow', flow).diagram).toMatchObject({ items: flow.split(' -> ') });
   });
 });
 

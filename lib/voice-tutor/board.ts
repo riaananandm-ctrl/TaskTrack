@@ -1,4 +1,5 @@
 import { evaluate, freeVariables, parse, type Node } from '@/lib/math-expr';
+import { findPicture } from './pictures';
 
 /**
  * The tutor's whiteboard. The tutor writes short commands in its reply and each one
@@ -11,6 +12,7 @@ import { evaluate, freeVariables, parse, type Node } from '@/lib/math-expr';
  *   highlight: x^2                 marks something already on the board
  *   flow / cycle / mindmap / table a diagram the app lays out neatly
  *   graph: y = x^2 - 4 | -5..5     a real plotted curve (the app does the maths)
+ *   picture: plant cell            a ready-made labelled picture (pictures.ts)
  *   line / arrow / rect / circle / ellipse / text / path     a sketch, on a 100 x 100 area
  *   clear                          a clean board
  *
@@ -69,7 +71,7 @@ function readColour(word: string): Colour | null {
 const GRAPH_COLOURS: Colour[] = ['blue', 'red', 'green', 'purple'];
 const MAX = { writing: 14, sketch: 80, graphs: 4, notes: 4 };
 const NOTE_COLOURS = new Set<string>(['yellow', 'pink', 'blue', 'green', 'orange', 'purple']);
-export const BOARD_COMMANDS = 'title|write|show|step|why|answer|note|highlight|flow|cycle|mindmap|table|graph|line|arrow|rect|circle|ellipse|text|path|clear';
+export const BOARD_COMMANDS = 'title|write|show|step|why|answer|note|highlight|flow|cycle|mindmap|table|graph|picture|line|arrow|rect|circle|ellipse|text|path|clear';
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(Math.max(n, lo), hi);
 const numbers = (s: string) => (s.match(/-?\d*\.?\d+/g) ?? []).map((n) => clamp(Number(n), -20, 120));
@@ -104,6 +106,14 @@ export function draw(board: Board, command: string, args: string): Board {
   if (kind === 'graph') {
     const graph = readGraph(parts, GRAPH_COLOURS[board.graphs.length % GRAPH_COLOURS.length]);
     return graph ? { ...board, count: id, source, focus: null, graphs: [...board.graphs, { ...graph, id }].slice(-MAX.graphs) } : board;
+  }
+  if (kind === 'picture') {
+    const found = findPicture(parts[0]);
+    if (!found) return board;
+    // It takes the whole sketch area. The tutor is told the labels, so it can talk about the parts.
+    const drawn = found.commands.reduce((b, c) => draw(b, c.slice(0, c.indexOf(':')), c.slice(c.indexOf(':') + 1)), { ...board, sketch: [] as Board['sketch'] });
+    const labels = drawn.sketch.map(labelOf).filter(Boolean).join(', ');
+    return { ...drawn, source: [...board.source, `picture: ${found.name} | labels: ${labels}`].slice(-40) };
   }
   const sketch = readSketch(kind, parts);
   // "text: … | Nucleus" after a circle already labelled nucleus would write it twice.

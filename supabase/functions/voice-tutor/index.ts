@@ -185,7 +185,7 @@ Deno.serve(async (req: Request) => {
   const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
   const topic = str(payload.topic, 120);
   // What the tutor drew earlier, without anything that could look like a new rule.
-  const board = str(payload.board, 2000).split('\n').filter((l) => /^(title|write|show|step|why|answer|note|flow|cycle|mindmap|table|graph|line|arrow|rect|circle|ellipse|text|path): /.test(l)).join('\n');
+  const board = str(payload.board, 2000).split('\n').filter((l) => /^(title|write|show|step|why|answer|note|flow|cycle|mindmap|table|graph|picture|line|arrow|rect|circle|ellipse|text|path): /.test(l)).join('\n');
   const studentBoard = str(payload.studentBoard, 600);
   const typed = str(payload.text, 1500);
   const tutorWasSaying = str(payload.tutorWasSaying, 1500);
