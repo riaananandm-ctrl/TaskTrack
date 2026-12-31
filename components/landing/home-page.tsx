@@ -27,6 +27,8 @@ import {
   X,
 } from 'lucide-react';
 
+const DEMO_URL = 'https://www.youtube.com/watch?v=tijUJgwy0TQ';
+
 const navLinks = [
   { label: 'ManageBac', href: '#managebac' },
   { label: 'AI study', href: '#study' },
@@ -115,6 +117,9 @@ export function HomePage() {
                 <a href="#study" className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-sm font-medium text-white backdrop-blur transition-colors hover:bg-white/20">
                   <span className="h-2 w-2 rounded-full bg-[#5FD3C0]" /> AI study sessions
                 </a>
+                <a href="#ai-teacher" className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-sm font-medium text-white backdrop-blur transition-colors hover:bg-white/20">
+                  <span className="h-2 w-2 rounded-full bg-[#5FD3C0]" /> AI teacher you can call
+                </a>
                 <a href="#features" className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-sm font-medium text-white backdrop-blur transition-colors hover:bg-white/20">
                   <span className="h-2 w-2 rounded-full bg-[#5FD3C0]" /> Day-before reminders
                 </a>
@@ -142,6 +147,23 @@ export function HomePage() {
 
         <ManageBacShowcase />
         <StudyShowcase />
+
+        {/* AI teacher */}
+        <section id="ai-teacher" className="border-b border-slate-200 bg-white py-20 lg:py-24">
+          <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-2 lg:px-8">
+            <div className="max-w-xl">
+              <p className="text-sm font-semibold uppercase tracking-[0.18em] text-[#315EDB]">AI teacher</p>
+              <h2 className="mt-4 text-3xl font-semibold tracking-tight text-[#243B64] sm:text-4xl">Stuck at 11 PM? Call your AI teacher.</h2>
+              <p className="mt-4 text-lg leading-8 text-slate-600">Say what you don&rsquo;t get. It can play a video with you inside the call, quiz you on it, then explain out loud while it draws on a whiteboard. Interrupt it whenever you like.</p>
+              <p className="mt-4 text-sm leading-6 text-slate-600">Part of Premium and Max. It&rsquo;s an AI, not a real person, so check important answers.</p>
+            </div>
+            <a href={DEMO_URL} target="_blank" rel="noopener noreferrer" className="group block overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#315EDB]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/assets/images/ai-teacher-demo.jpg" alt="The AI teacher’s whiteboard showing photosynthesis as a flow diagram" width={1280} height={720} loading="lazy" className="h-auto w-full" />
+              <span className="flex items-center justify-between px-5 py-4 text-base font-semibold text-[#243B64] group-hover:text-[#315EDB]">Watch the full demo <span className="text-sm font-medium text-slate-600">2:30 on YouTube</span></span>
+            </a>
+          </div>
+        </section>
         <GraderGroupShowcase />
 
         {/* Recently added */}

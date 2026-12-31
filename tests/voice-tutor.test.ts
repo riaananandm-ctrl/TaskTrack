@@ -40,6 +40,27 @@ describe('reading the reply as it arrives', () => {
   });
 });
 
+describe('a call never goes silent', () => {
+  const whole = (reply: string) => { const r = new ReplyReader(); return [...r.push(reply), ...r.end()]; };
+  const said = (reply: string) => whole(reply).flatMap((p) => (p.type === 'say' ? [p.text] : []));
+  it('says something after a reply that only draws', () => {
+    const parts = whole('[[clear]]\n[[title: Photosynthesis]]\n[[flow: Light -> Water -> Glucose]]');
+    expect(parts.map((p) => p.type)).toEqual(['draw', 'draw', 'draw', 'say']);
+    expect(said('[[flow: A -> B]]')[0]).toMatch(/on the board/);
+  });
+  it('says something for a lone video, a lone clear, or a cut-off or broken drawing', () => {
+    expect(said('[[video: osmosis]]')[0]).toMatch(/video/);
+    for (const reply of ['[[clear]]', '[[flow: Light -> Wat', '[[nonsense: x]]']) expect(said(reply)).toHaveLength(1);
+  });
+  it('adds nothing when the tutor already spoke', () => {
+    expect(said('Here you go. [[flow: A -> B]]')).toEqual(['Here you go.']);
+    expect(said('[[flow: A -> B]] Which comes first?')).toEqual(['Which comes first?']);
+  });
+  it('tells the tutor to always speak', () => {
+    expect(systemPrompt('')).toMatch(/Always speak/);
+  });
+});
+
 describe('whiteboard', () => {
   const on = (...cmds: [string, string][]) => cmds.reduce((b, [c, a]) => draw(b, c, a), EMPTY_BOARD);
   it('keeps drawings in step with the words around them', () => {

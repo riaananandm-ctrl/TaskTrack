@@ -18,6 +18,10 @@ const OWN_ANSWER = /^(?:right|exactly|yes|yep|correct|great|perfect|nice|well do
 
 const DRAWS = new RegExp(`^(?:${BOARD_COMMANDS})$`);
 
+const ONLY_DREW = 'There, it’s on the board. Which part should we go through first?';
+const ONLY_VIDEO = 'Let me find you a good video for that.';
+const NOTHING = 'Sorry, I lost my train of thought. Could you say that again?';
+
 /** The first sentence may start at a comma once this long, so there is less waiting. */
 const FIRST_CHUNK = 28;
 const LONG_SENTENCE = 220;
@@ -29,6 +33,8 @@ export class ReplyReader {
   private asked = false;
   /** The tutor started answering its own question: ignore the rest. */
   private over = false;
+  private drew = false;
+  private foundVideo = false;
 
   push(delta: string): ReplyPart[] {
     if (this.over) return [];
@@ -36,8 +42,14 @@ export class ReplyReader {
     return this.read(false);
   }
 
+  /** The reply has all arrived. A call must never go silent, so a reply without words gets some. */
   end(): ReplyPart[] {
-    return this.read(true);
+    const out = this.read(true);
+    if (!this.spoke) {
+      this.spoke = true;
+      out.push({ type: 'say', text: this.foundVideo ? ONLY_VIDEO : this.drew ? ONLY_DREW : NOTHING });
+    }
+    return out;
   }
 
   private read(final: boolean): ReplyPart[] {
@@ -53,6 +65,8 @@ export class ReplyReader {
         }
         const part = readMarker(this.buffer.slice(2, close));
         if (part) out.push(part);
+        if (part?.type === 'draw' && part.command !== 'clear') this.drew = true;
+        if (part?.type === 'video') this.foundVideo = true;
         this.buffer = this.buffer.slice(close + 2).trimStart();
         continue;
       }

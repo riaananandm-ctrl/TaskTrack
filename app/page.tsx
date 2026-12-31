@@ -25,7 +25,7 @@ const STRUCTURED_DATA = [
     applicationCategory: 'EducationalApplication',
     operatingSystem: 'Web, Android, iOS',
     description:
-      'The free study planner for IB students: sync ManageBac and Google Classroom deadlines, study with AI quizzes and flashcards, check drafts against the IB criteria, and track CAS.',
+      'The free study planner for IB students: sync ManageBac and Google Classroom deadlines, study with AI quizzes and flashcards, call an AI teacher that draws on a whiteboard, check drafts against the IB criteria, and track CAS.',
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'INR' },
     audience: { '@type': 'EducationalAudience', educationalRole: 'student' },
   },

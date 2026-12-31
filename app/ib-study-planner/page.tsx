@@ -58,6 +58,7 @@ export default function Page() {
                 <li>Quizzes and flashcards made from the topic, with spaced review.</li>
                 <li>Study sessions that explain, test you and plan your revision.</li>
                 <li>The AI Grader, which checks a draft against the IB criteria and explains how to improve it.</li>
+                <li>An AI teacher you can call: it plays a video with you, quizzes you, and explains out loud while drawing on a whiteboard (Premium and Max).</li>
                 <li>An extra boost of AI credits in exam week.</li>
               </ul>
               <p>The AI teaches and gives feedback. It never writes graded work for you.</p>

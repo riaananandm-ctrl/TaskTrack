@@ -43,8 +43,8 @@ export function jsonLd(data: unknown): string {
 
 /** Public pages for search, with the date their content last really changed. */
 export const PUBLIC_PAGES: { path: string; updated: string; priority: number; changeFrequency: 'weekly' | 'monthly' | 'yearly' }[] = [
-  { path: '/', updated: '2026-12-30', priority: 1, changeFrequency: 'weekly' },
-  { path: '/ib-study-planner', updated: '2026-11-27', priority: 0.9, changeFrequency: 'monthly' },
+  { path: '/', updated: '2026-12-31', priority: 1, changeFrequency: 'weekly' },
+  { path: '/ib-study-planner', updated: '2026-12-31', priority: 0.9, changeFrequency: 'monthly' },
   { path: '/managebac-planner', updated: '2026-11-27', priority: 0.9, changeFrequency: 'monthly' },
   { path: '/about', updated: '2026-12-30', priority: 0.6, changeFrequency: 'yearly' },
   { path: '/ib-cas-tracker', updated: '2026-11-27', priority: 0.9, changeFrequency: 'monthly' },
