@@ -134,7 +134,7 @@ export function HomePage() {
                 <Link href="/signup"><Button size="lg" className="btn-shine group w-full bg-[#315EDB] text-base text-white shadow-lg shadow-[#315EDB]/30 hover:bg-[#274DBE] sm:w-auto">Get started free <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" /></Button></Link>
                 <a href="#study"><Button size="lg" variant="outline" className="w-full border-white/25 bg-transparent text-base text-white hover:bg-white/10 sm:w-auto">Try the AI now, no sign-up</Button></a>
               </div>
-              <p className="mt-5 text-sm text-blue-200">Free to start. No card required.</p>
+              <p className="mt-5 text-sm text-blue-200"><strong className="font-semibold text-white">60+ sign-ups</strong> so far. Free to start. No card required.</p>
             </div>
 
             {/* Example workspace: synthetic, illustrative data, interactive */}
