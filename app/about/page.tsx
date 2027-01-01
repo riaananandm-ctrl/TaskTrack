@@ -27,7 +27,8 @@ export default function Page() {
                 <a href={FOUNDER_LINKS[0].url} target="_blank" rel="noopener me" className="text-[#315EDB] hover:underline">
                   <strong>Riaan Anand Mura</strong>
                 </a>
-                , founder. Started TaskTrack and leads the product. Find Riaan Anand Mura on{' '}
+                , founder. Aspiring entrepreneur and IB MYP 4 student at Sreenidhi International School in Hyderabad, who
+                started TaskTrack and leads the product. Find Riaan Anand Mura on{' '}
                 {FOUNDER_LINKS.map((l) => (
                   <span key={l.url}>
                     <a href={l.url} target="_blank" rel="noopener me" className={LINK}>{l.name}</a>

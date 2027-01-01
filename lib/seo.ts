@@ -14,8 +14,8 @@ export const FOUNDER_LINKS = [
   { name: 'LinkedIn', url: 'https://www.linkedin.com/in/riaan-mura-689555319' },
 ] as const;
 
-export const FOUNDERS: readonly { name: string; role: string; email?: string; url?: string; sameAs?: string[] }[] = [
-  { name: 'Riaan Anand Mura', role: 'Founder', email: FOUNDER_EMAIL, url: FOUNDER_SITE, sameAs: FOUNDER_LINKS.map((l) => l.url) },
+export const FOUNDERS: readonly { name: string; role: string; about?: string; email?: string; url?: string; sameAs?: string[] }[] = [
+  { name: 'Riaan Anand Mura', role: 'Founder', about: 'Aspiring entrepreneur and IB MYP 4 student at Sreenidhi International School in Hyderabad, India.', email: FOUNDER_EMAIL, url: FOUNDER_SITE, sameAs: FOUNDER_LINKS.map((l) => l.url) },
   { name: 'Vayun Gottumukkala', role: 'Co-founder' },
 ];
 
@@ -30,6 +30,7 @@ export const ORGANIZATION_LD = {
     '@type': 'Person',
     name: f.name,
     jobTitle: `${f.role}, TaskTrack`,
+    ...(f.about && { description: f.about }),
     ...(f.email && { email: f.email }),
     ...(f.url && { url: f.url }),
     ...(f.sameAs && { sameAs: f.sameAs }),
@@ -46,7 +47,7 @@ export const PUBLIC_PAGES: { path: string; updated: string; priority: number; ch
   { path: '/', updated: '2026-12-31', priority: 1, changeFrequency: 'weekly' },
   { path: '/ib-study-planner', updated: '2026-12-31', priority: 0.9, changeFrequency: 'monthly' },
   { path: '/managebac-planner', updated: '2026-11-27', priority: 0.9, changeFrequency: 'monthly' },
-  { path: '/about', updated: '2026-12-30', priority: 0.6, changeFrequency: 'yearly' },
+  { path: '/about', updated: '2027-01-01', priority: 0.6, changeFrequency: 'yearly' },
   { path: '/ib-cas-tracker', updated: '2026-11-27', priority: 0.9, changeFrequency: 'monthly' },
   { path: '/signup', updated: '2026-11-25', priority: 0.7, changeFrequency: 'monthly' },
   { path: '/login', updated: '2026-11-20', priority: 0.4, changeFrequency: 'yearly' },
