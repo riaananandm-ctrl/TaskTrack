@@ -1,7 +1,7 @@
 import { supabase } from '@/lib/supabase/client';
 import { announceCreditsChanged } from '@/lib/ai-credits';
 import { findVideo } from '@/lib/videos';
-import { draw, EMPTY_BOARD, needsNewPage, type Board } from './board';
+import { besidePicture, draw, EMPTY_BOARD, needsNewPage, type Board } from './board';
 import { openEars, type Ears } from './ears';
 import { louder, ReplyReader, toWav } from './reply';
 import { canUseHeart, loadHeart, Speaker, type VoiceKind } from './speaker';
@@ -59,6 +59,8 @@ interface Turn {
   asked?: string;
   /** Something from this turn is on the board. */
   drew?: boolean;
+  /** This turn put up a ready-made picture. */
+  pictured?: boolean;
   video: string | null;
   /** The student spoke over the tutor. */
   cutIn: boolean;
@@ -395,7 +397,12 @@ export class TutorCall {
           const { board } = this.state;
           const pointing = part.command === 'highlight';
           if (part.command === 'clear' || (!pointing && !turn.drew && needsNewPage(board, part.command, part.args, turn.asked ?? ''))) this.newPage();
-          if (part.command !== 'clear') this.set({ board: draw(this.state.board, part.command, part.args) });
+          if (part.command === 'clear') turn.pictured = false;
+          else {
+            const on = besidePicture(this.state.board, part.command, turn.asked ?? '', !!turn.pictured);
+            if (on) this.set({ board: draw(on, part.command, part.args) });
+            if (part.command === 'picture') turn.pictured = this.state.board.ready;
+          }
           if (!pointing) turn.drew = true;
         });
       } else if (!turn.video) {

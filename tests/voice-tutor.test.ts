@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { heardPart, ReplyReader, toWav, dropSilence, louder, loudness } from '@/lib/voice-tutor/reply';
 import { cleanHeard, cleanHistory, hearingHint, isEcho, isListeningNoise, mustSketch, PICTURE_FACTS, pictureHint, systemPrompt, toMessages } from '../supabase/functions/voice-tutor/rules';
 import { isHandheld, pickVoice } from '@/lib/voice-tutor/speaker';
-import { curvePath, draw, EMPTY_BOARD, graphFrame, mathPieces, needsNewPage, placeLabels, ticks, type Board } from '@/lib/voice-tutor/board';
+import { besidePicture, curvePath, draw, EMPTY_BOARD, graphFrame, mathPieces, needsNewPage, placeLabels, ticks, type Board } from '@/lib/voice-tutor/board';
 import { PICTURES } from '@/lib/voice-tutor/pictures';
 import { FINISHED_AFTER_MS } from '@/lib/voice-tutor/ears';
 import { layoutBoard, layoutDiagram, TALL, WIDE, type Box } from '@/lib/voice-tutor/layout';
@@ -147,6 +147,18 @@ describe('ready-made pictures', () => {
     expect(noted.source.join()).not.toContain('picture');
     expect(draw(noted, 'line', '10,10 20,20').sketch).toHaveLength(2);
     expect(draw(noted, 'picture', 'wave').source.join()).not.toContain('sun');
+  });
+  it('is not wiped by a sketch in the same reply, or when the student adds to it', () => {
+    const volcano = picture('volcano');
+    expect(besidePicture(volcano, 'arrow', 'Draw a volcano and label the inside.', true)).toBeNull();
+    expect(besidePicture(volcano, 'note', 'Draw a volcano', true)).toBe(volcano);
+    for (const more of ['Can you add an arrow for lava?', 'draw a red arrow', 'show the gas on it']) {
+      const on = besidePicture(volcano, 'arrow', more, false)!;
+      expect(draw(draw(on, 'arrow', '50,40 50,10 | red'), 'line', '1,1 9,9').sketch, more).toHaveLength(volcano.sketch.length + 2);
+    }
+    const castle = besidePicture(volcano, 'rect', 'Draw a castle and label it', false)!;
+    expect(draw(castle, 'rect', '20,20 40,40').sketch).toHaveLength(1);
+    expect(needsNewPage(volcano, 'rect', '20,20 40,40', 'Draw a castle and label it')).toBe(true);
   });
   it('starts a new page for a new topic, but stays beside working', () => {
     const old = draw(draw(EMPTY_BOARD, 'title', 'Simple Pendulum'), 'note', 'The bob swings');

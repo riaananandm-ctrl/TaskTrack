@@ -91,11 +91,26 @@ const ADDING = /\b(add|also|it|that|this|again|arrows?|lines?|angles?|where)\b/;
  */
 export function needsNewPage(board: Board, command: string, args: string, asked: string): boolean {
   if (!board.source.length) return false;
-  const said = asked.toLowerCase();
+  // "Draw a castle and label it" is a new drawing.
+  const said = asked.toLowerCase().replace(/\blabel (it|this|that)\b/g, '');
   if (/\b(new|different|next|another) (topic|subject|question)\b/.test(said)) return true;
   // Keep working on the board beside a drawing that helps with it.
   if (board.writing.length) return false;
   return (command === 'picture' && !!findPicture(args)) || (/\b(draw|sketch|diagram)\b/.test(said) && !ADDING.test(said));
+}
+
+/** They want something put on the picture in front of them. */
+const ONTO = /\badd\b|\b(?:on|onto|to|in) (?:it|this|that|the (?:picture|drawing|diagram))\b|\bdraw (?:an?|another|the|some) (?:\w+ )?(?:arrow|line|angle)s?\b/;
+
+/**
+ * A sketch normally replaces a ready-made picture. Not in the reply that showed the picture (the tutor
+ * likes to trace over it, which would wipe it), and not when the student asked to add to it.
+ * Returns the board to draw on, or null to leave the picture as it is.
+ */
+export function besidePicture(board: Board, command: string, asked: string, justShown: boolean): Board | null {
+  if (!board.ready || command === 'picture' || !SKETCHED.test(`${command}: `)) return board;
+  if (justShown) return null;
+  return ONTO.test(asked.toLowerCase()) ? { ...board, ready: false } : board;
 }
 
 export function draw(board: Board, command: string, args: string): Board {
