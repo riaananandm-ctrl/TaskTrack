@@ -159,7 +159,7 @@ describe('ready-made pictures', () => {
     expect([needsNewPage(EMPTY_BOARD, 'picture', 'atom', 'draw an atom'), needsNewPage(old, 'picture', 'dragon', 'dragons?')]).toEqual([false, false]);
   });
   it('leaves the tutor to plan a sketch only when nothing ready-made fits', () => {
-    for (const yes of ['Sketch a simple pendulum and label its parts.', 'draw a volcano']) expect(mustSketch(yes), yes).toBe(true);
+    for (const yes of ['Sketch a castle and label its parts.', 'draw a microscope', 'draw the carbon cycle']) expect(mustSketch(yes), yes).toBe(true);
     for (const no of ['draw a plant cell', 'draw it as a flow diagram', 'what is a volcano?', 'graph y = x']) expect(mustSketch(no), no).toBe(false);
   });
   it('is offered to the tutor by the same names, and the server remembers it', () => {
@@ -178,6 +178,9 @@ describe('ready-made pictures', () => {
     expect(pick('What forces act on a book? Draw a free body diagram')).toBe('forces');
     expect(pick('How are bulbs in parallel different?')).toBe('parallel circuit');
     expect(pick('draw how light bends going from air into water')).toBe('refraction');
+    for (const [said, name] of [['How does blood flow through the heart?', 'heart'], ['draw a volcano', 'volcano'], ['explain the water cycle', 'water cycle'], ['Sketch a simple pendulum', 'pendulum'],
+      ['What is the structure of DNA?', 'dna'], ['label a neurone', 'neuron'], ['ray diagram for a convex lens', 'convex lens'], ['draw the unit circle', 'unit circle']]) expect(pick(said), said).toBe(name);
+    for (const no of ['the heart of the poem', 'how does DNA replication work', 'ray diagram for a concave mirror']) expect(pick(no), no).toBeUndefined();
     expect(pick('What is supply and demand?')).toBe('supply and demand');
     for (const no of ['draw photosynthesis as a flow diagram', 'What is a circle?', 'balance the atoms on each side', 'who was in the French Revolution', 'a series of numbers', 'graph the wavelength']) expect(pick(no), no).toBeUndefined();
     expect(pick('Explain photosynthesis', 'picture: photosynthesis | labels: x')).toBeUndefined();

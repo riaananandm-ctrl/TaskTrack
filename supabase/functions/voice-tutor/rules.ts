@@ -109,6 +109,14 @@ export function toMessages(history: Turn[]): { role: 'user' | 'assistant'; conte
 
 /** What the app's ready-made pictures show (lib/voice-tutor/pictures.ts), and the words that call for each. */
 export const PICTURE_FACTS: [string, RegExp, string][] = [
+  ['unit circle', /unit circle/, 'a circle of radius 1 with a radius at angle theta: across is cos theta, up is sin theta'],
+  ['heart', /\b(?:the|a|human) heart\b(?! of)|heart (?:work|pump|structure|diagram)|heart chambers|\batri(?:um|a)\b|ventricle/, 'the four chambers from the front: body to right atrium to right ventricle to lungs, then left atrium to left ventricle to body. The right side is on the left of the picture'],
+  ['volcano', /volcano/, 'a cut-through volcano: magma rises from the magma chamber up the main vent to the crater, and there is a side vent'],
+  ['water cycle', /water cycle|hydrological cycle/, 'evaporation from the sea, condensation into cloud, precipitation, then runoff and groundwater back to the sea'],
+  ['pendulum', /pendulum/, 'a bob on a string of length L at angle theta, with tension along the string, weight straight down, and the period formula'],
+  ['dna', /double helix|what(?:'s| is) dna|\bdna\b.*\b(?:structure|looks?|shape|made)|\b(?:structure|draw|sketch|shape|parts)\b.*\bdna(?! replic)\b/, 'the double helix: two sugar-phosphate backbones joined by base pairs, A with T and G with C'],
+  ['neuron', /\bneurone?s?\b|nerve cell/, 'dendrites, cell body, nucleus, axon, myelin sheath and axon terminals, with the impulse going from the cell body to the terminals'],
+  ['convex lens', /^(?!.*(?:concave|diverging|mirror)).*(?:convex|converging|ray diagram|\blens(?:es)? (?:work|form|make|bend))/, 'an object beyond twice the focal length: one ray goes in parallel and out through the focus, one goes straight through the middle, and they cross at a real, upside-down, smaller image'],
   ['circle area', /\bpi r\b|\u03c0 ?r|\bcircle\b.*\barea\b|\barea\b.*\bcircle\b/, 'a circle cut into thin slices, laid side by side pointing up and down. They almost make a rectangle: its height is r, its width is half the edge of the circle, pi r, so the area is pi r times r'],
   ['right triangle', /right.?(?:angled? )?triangle|trigonometr|soh ?cah/, 'the opposite, adjacent and hypotenuse for angle theta, and the three ratios'],
   ['plant cell', /plant cell/, 'the cell wall, membrane, nucleus, vacuole, chloroplasts, mitochondrion and cytoplasm'],
@@ -124,7 +132,7 @@ export const PICTURE_FACTS: [string, RegExp, string][] = [
 ];
 
 /** They asked for one of the drawings the app lays out. */
-const OTHER_DRAWING = /\bflow|\btable\b|mind ?map|\bcycle\b|\bgraph\b/;
+const OTHER_DRAWING = /\bflow ?(?:chart|diagram)|as a (?:flow|cycle)\b|cycle diagram|\btable\b|mind ?map|\bgraph\b/;
 
 /** They want something drawn that the app has no picture of, so the tutor must work out the layout itself. */
 export function mustSketch(heard: string): boolean {
@@ -169,7 +177,7 @@ Draw to explain: someone who missed your words should get the idea from the boar
 [[highlight: x^2]] lights up something already on the board, by its words. Use it when you talk about it again.
 [[flow: Mouth: teeth and saliva break food up -> Stomach: acid and enzymes digest protein -> Small intestine: nutrients enter the blood -> Large intestine: water is absorbed]] steps in order, 3 to 7 boxes that each say what happens, under 45 letters a box. [[cycle: Sun heats the sea, water evaporates -> Vapour cools into clouds -> Rain or snow falls -> Rivers run back to the sea]] a loop. [[mindmap: Forces | gravity | friction | tension]] the middle idea first. [[table: Feature | Mitosis | Meiosis ; Cells made | 2 | 4 ; Chromosomes | full set | half set]] rows split by ; with headings first. Prefer these four for processes, cycles, ideas and comparisons. Never draw those by hand.
 [[graph: y = x^2 - 4 | -5..5]] plots any function of x exactly; add | -6..6 for the y range. Always use it for curves.
-[[picture: plant cell]] an exact, fully labelled picture the app already has. Names: circle area, right triangle, plant cell, animal cell, atom, forces, series circuit, parallel circuit, wave, refraction, photosynthesis, supply and demand. If one fits, always use it instead of drawing your own, with nothing drawn on top.
+[[picture: plant cell]] an exact, fully labelled picture the app already has. Names: circle area, right triangle, plant cell, animal cell, atom, forces, series circuit, parallel circuit, wave, refraction, photosynthesis, supply and demand, heart, volcano, water cycle, pendulum, dna, neuron, convex lens, unit circle. If one fits, always use it instead of drawing your own, with nothing drawn on top.
 Other sketches, for what things look like (cells, circuits, force diagrams, shapes): a square where x goes 0 left to 100 right and y goes 0 TOP to 100 BOTTOM. Sky and rising things have small y; ground and sea have large y. End with | colour (black red blue green orange purple grey), | fill, or | a short label.
 [[line: 10,80 90,80]] · [[arrow: 50,50 50,20 | red | lift]] · [[rect: 20,30 40,25 | blue | battery]] (left,top width,height) · [[circle: 50,50 12 | green | nucleus]] · [[ellipse: 50,50 40,25]] · [[text: 50,95 | plant cell]] · [[path: M10 50 C30 10 70 90 90 50 | purple]]
 Plan the layout first, use most of the square and 5 to 15 marks, and don't overlap parts unless one is inside the other. Label a shape in its own command, never again with text. Fill only inner parts.

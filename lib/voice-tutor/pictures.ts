@@ -35,6 +35,17 @@ function wave(): string[] {
     'arrow: 40,45 40,69 | green', 'text: 40,77 | amplitude | green', 'text: 72,17 | crest', 'text: 80,77 | trough'];
 }
 
+/** Two strands twisting round each other, joined by base pairs. */
+function dna(): string[] {
+  const x = (k: number) => round(5 + (k * 45) / 8);
+  const y = (k: number, side: number) => round(38 - side * 22 * Math.sin((k * Math.PI) / 4));
+  const strand = (side: number) => Array.from({ length: 65 }, (_, i) => `${x(i / 4)},${y(i / 4, side)}`).join(' ');
+  const rungs = Array.from({ length: 16 }, (_, k) => k).filter((k) => k % 4);
+  return [...rungs.map((k, i) => `line: ${x(k)},${y(k, 1)} ${x(k)},${y(k, -1)} | ${i % 3 === 1 ? 'purple' : 'orange'}`),
+    `line: ${strand(1)} | blue`, `line: ${strand(-1)} | green`, 'line: 56,9 60,15', 'line: 39,71 39,62',
+    'text: 50,5 | sugar-phosphate backbone', 'text: 39,75 | base pairs', 'text: 25,86 | A pairs with T | orange', 'text: 75,86 | G pairs with C | purple', 'text: 50,97 | two strands make a double helix'];
+}
+
 const BATTERY = ['line: 46,12 46,28', 'line: 54,16 54,24', 'text: 50,6 | battery', 'arrow: 38,14 22,14 | red', 'text: 26,8 | current | red'];
 const bulb = (x: number, y: number) => [`circle: ${x},${y} 8 | orange | fill`, `line: ${x - 5.6},${y - 5.6} ${x + 5.6},${y + 5.6} | orange`, `line: ${x - 5.6},${y + 5.6} ${x + 5.6},${y - 5.6} | orange`];
 
@@ -88,6 +99,51 @@ export const PICTURES: Record<string, string[]> = {
     'text: 16,6 | light energy | orange', 'text: 5,40 | CO_2 in | grey', 'text: 50,88 | water from the roots | blue', 'text: 88,6 | O_2 out | red', 'text: 88,73 | glucose | purple',
     'text: 50,42 | chloroplasts | green', 'text: 50,99 | 6CO_2 + 6H_2O → C_6H_12O_6 + 6O_2',
   ],
+  // Seen from the front, so the heart's right side is on the left.
+  heart: [
+    'rect: 4,26 32,22 | blue | fill', 'rect: 4,48 44,38 | blue | fill', 'rect: 64,26 32,22 | red | fill', 'rect: 52,48 44,38 | red | fill',
+    'arrow: 12,15 12,27 | blue', 'arrow: 42,58 42,7 | blue', 'arrow: 58,58 58,7 | red', 'arrow: 88,15 88,27 | red', 'arrow: 20,43 20,57', 'arrow: 80,43 80,57',
+    'text: 12,11 | from body | blue', 'text: 37,2 | to lungs | blue', 'text: 63,2 | to body | red', 'text: 87,11 | from lungs | red',
+    'text: 20,36 | right atrium | blue', 'text: 80,36 | left atrium | red', 'text: 26,72 | right ventricle | blue', 'text: 74,72 | left ventricle | red',
+    'text: 50,95 | blue: low oxygen, red: high oxygen',
+  ],
+  volcano: [
+    'line: 0,72 100,72 | grey', 'path: M8 72 L42 22 L58 22 L92 72 Z | orange | fill', 'path: M46 80 L46 22 L54 22 L54 80 Z | red | fill', 'line: 54,54 71.6,42 | red',
+    'ellipse: 50,87 26,9 | red | fill', 'arrow: 50,72 50,30', 'arrow: 50,20 50,8 | red', 'line: 29,16 43,21',
+    'text: 50,3 | lava, ash and gas | red', 'text: 22,14 | crater', 'text: 31,62 | main vent', 'text: 85,38 | side vent', 'text: 50,87 | magma chamber | red',
+  ],
+  'water cycle': [
+    'circle: 12,12 8 | orange | fill', 'path: M40 95 L40 78 L72 46 L100 68 L100 95 Z | green | fill', 'rect: 0,78 40,17 | blue | fill', 'ellipse: 66,20 17,7 | grey | fill',
+    'arrow: 12,76 12,46 | red', 'arrow: 18,38 46,24 | grey', 'arrow: 56,30 56,46 | blue', 'arrow: 64,30 64,46 | blue', 'arrow: 70,54 48,76 | blue', 'arrow: 92,90 42,90 | blue',
+    'text: 12,25 | sun | orange', 'text: 32,61 | evaporation | red', 'text: 66,8 | condensation | grey', 'text: 86,38 | precipitation | blue', 'text: 75,66 | runoff | blue', 'text: 74,83 | groundwater | blue', 'text: 20,86 | sea | blue',
+  ],
+  // The string is 62 long and 30 degrees from the vertical.
+  pendulum: [
+    'line: 30,8 70,8', 'line: 50,8 50,76 | grey', 'path: M81 61.7 A62 62 0 0 1 19 61.7 | grey', 'line: 50,8 81,61.7', 'circle: 81,61.7 5 | blue | fill',
+    'arrow: 81,61.7 81,88 | red', 'arrow: 81,61.7 71,44.4 | green', 'path: M50 26 A18 18 0 0 0 59 23.6',
+    'text: 50,3 | pivot', 'text: 55,33 | θ', 'text: 80,28 | length L', 'text: 88,46 | tension | green', 'text: 93,62 | bob | blue', 'text: 82,92 | weight = mg | red', 'text: 40,81 | rest position | grey',
+    'text: 50,101 | T = 2π√(L/g) for small swings',
+  ],
+  dna: dna(),
+  neuron: [
+    'line: 10,37 2,24 | blue', 'line: 14,35 12,20 | blue', 'line: 8,48 -1,48 | blue', 'line: 10,53 3,66 | blue', 'circle: 18,45 11 | blue | fill', 'circle: 18,45 4 | purple | fill',
+    'line: 29,45 84,45 | blue', 'ellipse: 38,45 6,4 | orange | fill', 'ellipse: 52,45 6,4 | orange | fill', 'ellipse: 66,45 6,4 | orange | fill',
+    'line: 94,32 84,45 94,58 | blue', 'line: 84,45 96,45 | blue', 'circle: 95,31 1.5 | blue | fill', 'circle: 97,45 1.5 | blue | fill', 'circle: 95,59 1.5 | blue | fill',
+    'line: 25,36 37,18', 'line: 20,49 27,68', 'line: 45,58 45,46', 'line: 68,31 66,41', 'arrow: 25,84 85,84 | red',
+    'text: 10,15 | dendrites | blue', 'text: 42,14 | cell body', 'text: 29,72 | nucleus | purple', 'text: 48,62 | axon', 'text: 68,27 | myelin sheath | orange', 'text: 84,67 | axon terminals', 'text: 55,91 | the impulse travels this way | red',
+  ],
+  // Focal length 16, object 40 away, so the image is 26.67 away and two thirds of the height.
+  'convex lens': [
+    'line: 2,50 98,50 | grey', 'ellipse: 50,50 5,32 | blue | fill', 'line: 10,26 50,26 | red', 'arrow: 50,26 84,77 | red', 'arrow: 10,26 90,74 | orange',
+    'arrow: 10,50 10,26', 'arrow: 76.67,50 76.67,66 | green', 'circle: 34,50 1 | black | fill', 'circle: 66,50 1 | black | fill',
+    'text: 50,12 | convex lens | blue', 'text: 10,56 | object', 'text: 88,55 | image | green', 'text: 34,56 | F', 'text: 69,45 | F′', 'text: 50,93 | real, upside down, smaller image',
+  ],
+  // The angle is 40 degrees.
+  'unit circle': [
+    'arrow: 50,90 50,5 | grey', 'arrow: 8,48 95,48 | grey', 'circle: 50,48 34', 'line: 50,48 76.05,26.15 | red', 'line: 50,48 76.05,48 | blue', 'line: 76.05,48 76.05,26.15 | green',
+    'path: M61 48 A11 11 0 0 0 58.43 40.93', 'circle: 76.05,26.15 1.4 | black | fill',
+    'text: 65,43 | θ', 'text: 59,34 | 1 | red', 'text: 63,54 | cos θ | blue', 'text: 92,38 | sin θ | green', 'text: 84,9 | (cos θ, sin θ)', 'text: 98,53 | x | grey', 'text: 45,7 | y | grey', 'text: 50,97 | sin²θ + cos²θ = 1',
+  ],
   'supply and demand': [
     'arrow: 15,85 15,8', 'arrow: 15,85 95,85', 'line: 22,18 82,78 | blue', 'line: 22,78 82,18 | red', 'line: 15,48 52,48 | grey', 'line: 52,48 52,85 | grey', 'circle: 52,48 1.4 | black | fill',
     'text: 5,12 | price', 'text: 86,92 | quantity', 'text: 95,75 | demand | blue', 'text: 95,16 | supply | red', 'text: 74,48 | equilibrium', 'text: 10,48 | P', 'text: 52,91 | Q',
@@ -96,6 +152,7 @@ export const PICTURES: Record<string, string[]> = {
 
 /** Other words the tutor may use for the same picture. */
 const ALSO: [RegExp, string][] = [
+  [/heart/, 'heart'], [/volcan/, 'volcano'], [/water cycle/, 'water cycle'], [/pendulum/, 'pendulum'], [/dna|helix/, 'dna'], [/neuron|nerve/, 'neuron'], [/lens/, 'convex lens'], [/unit circle/, 'unit circle'],
   [/refract|snell/, 'refraction'], [/circle|pi ?r|πr/, 'circle area'], [/triangle|trig|soh/, 'right triangle'], [/plant cell/, 'plant cell'], [/animal cell/, 'animal cell'], [/atom|electron shell/, 'atom'],
   [/free.?body|force/, 'forces'], [/parallel circuit/, 'parallel circuit'], [/circuit/, 'series circuit'], [/wave/, 'wave'], [/photosynth/, 'photosynthesis'], [/supply|demand/, 'supply and demand'],
 ];
