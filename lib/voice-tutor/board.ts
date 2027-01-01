@@ -103,14 +103,14 @@ export function needsNewPage(board: Board, command: string, args: string, asked:
 const ONTO = /\badd\b|\b(?:on|onto|to|in) (?:it|this|that|the (?:picture|drawing|diagram))\b|\bdraw (?:an?|another|the|some) (?:\w+ )?(?:arrow|line|angle)s?\b/;
 
 /**
- * A sketch normally replaces a ready-made picture. Not in the reply that showed the picture (the tutor
- * likes to trace over it, which would wipe it), and not when the student asked to add to it.
+ * A sketch normally replaces a ready-made picture. Not when the student asked to add to it, and not in
+ * the reply that showed the picture: the tutor likes to trace over it, which would wipe it.
  * Returns the board to draw on, or null to leave the picture as it is.
  */
 export function besidePicture(board: Board, command: string, asked: string, justShown: boolean): Board | null {
   if (!board.ready || command === 'picture' || !SKETCHED.test(`${command}: `)) return board;
-  if (justShown) return null;
-  return ONTO.test(asked.toLowerCase()) ? { ...board, ready: false } : board;
+  if (ONTO.test(asked.toLowerCase())) return { ...board, ready: false };
+  return justShown ? null : board;
 }
 
 export function draw(board: Board, command: string, args: string): Board {
@@ -146,10 +146,11 @@ export function draw(board: Board, command: string, args: string): Board {
   if (kind === 'picture') {
     const found = findPicture(parts[0]);
     if (!found) return board;
-    // It takes the whole sketch area. The tutor is told the labels, so it can talk about the parts.
+    // It takes the whole sketch area. The tutor is told the labels and where the
+    // main shapes are, so it can talk about the parts and add to them.
     const drawn = found.commands.reduce<Board>((b, c) => draw(b, c.slice(0, c.indexOf(':')), c.slice(c.indexOf(':') + 1)), { ...board, ready: false, sketch: [] });
     const labels = drawn.sketch.map(labelOf).filter(Boolean).join(', ');
-    return { ...drawn, ready: true, source: [...board.source.filter((l) => !SKETCHED.test(l)), `picture: ${found.name} | labels: ${labels}`].slice(-40) };
+    return { ...drawn, ready: true, source: [...board.source.filter((l) => !SKETCHED.test(l)), `picture: ${found.name} | labels: ${labels}`, ...found.commands.filter((c) => c.length < 80 && !c.startsWith('text'))].slice(-40) };
   }
   const sketch = readSketch(kind, parts);
   // The tutor often forgets to clear a ready-made picture before sketching something else.

@@ -137,7 +137,8 @@ describe('ready-made pictures', () => {
   it('is found by other names, takes the sketch area, and tells the tutor its labels', () => {
     const b = draw(draw(EMPTY_BOARD, 'circle', '50,50 40 | area'), 'picture', 'Free-body diagram');
     expect(b.sketch).toHaveLength(PICTURES.forces.length);
-    expect(b.source[b.source.length - 1]).toMatch(/^picture: forces \| labels: .*friction/);
+    expect(b.source[0]).toMatch(/^picture: forces \| labels: .*friction/);
+    for (const name of Object.keys(PICTURES)) expect(picture(name).source.join('\n').length, name).toBeLessThan(1400);
     expect(picture('dragon')).toBe(EMPTY_BOARD);
   });
   it('gives way to the next sketch, on the board and in what the tutor is told', () => {
@@ -153,7 +154,8 @@ describe('ready-made pictures', () => {
     expect(besidePicture(volcano, 'arrow', 'Draw a volcano and label the inside.', true)).toBeNull();
     expect(besidePicture(volcano, 'note', 'Draw a volcano', true)).toBe(volcano);
     for (const more of ['Can you add an arrow for lava?', 'draw a red arrow', 'show the gas on it']) {
-      const on = besidePicture(volcano, 'arrow', more, false)!;
+      // The tutor often sends the picture again before the arrow.
+      const on = besidePicture(volcano, 'arrow', more, true)!;
       expect(draw(draw(on, 'arrow', '50,40 50,10 | red'), 'line', '1,1 9,9').sketch, more).toHaveLength(volcano.sketch.length + 2);
     }
     const castle = besidePicture(volcano, 'rect', 'Draw a castle and label it', false)!;
