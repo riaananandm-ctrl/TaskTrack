@@ -69,10 +69,14 @@ export class ReplyReader {
           break;
         }
         const part = readMarker(this.buffer.slice(2, close));
+        const after = this.buffer.slice(close + 2).trimStart();
+        const pointing = part?.type === 'draw' && part.command === 'highlight';
+        if (pointing && !after && !final) break; // the next word decides
         if (part) out.push(part);
         if (part?.type === 'draw' && part.command !== 'clear') this.drew = true;
         if (part?.type === 'video') this.foundVideo = true;
-        this.buffer = this.buffer.slice(close + 2).trimStart();
+        // "[[highlight: chlorophyll]] absorbs light": the highlighted word belongs to the sentence.
+        this.buffer = pointing && /^\p{Ll}/u.test(after) && /^\p{L}[\p{L}\s'-]*$/u.test(part.args) ? `${part.args} ${after}` : after;
         continue;
       }
       const speech = open > 0 ? this.buffer.slice(0, open) : this.buffer;

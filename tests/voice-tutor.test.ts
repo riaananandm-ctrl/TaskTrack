@@ -469,4 +469,18 @@ describe('starting to speak sooner', () => {
     expect(Math.max(...parts.map((p) => p.length))).toBeLessThan(110);
     expect(parts[1].length).toBeLessThan(75);
   });
+  it('says a highlighted word that is part of the sentence', () => {
+    const said = (text: string, size = text.length) => {
+      const r = new ReplyReader();
+      const parts = [];
+      for (let i = 0; i < text.length; i += size) parts.push(...r.push(text.slice(i, i + size)));
+      return [...parts, ...r.end()].map((p) => (p.type === 'say' ? p.text : '#')).join(' ');
+    };
+    for (const size of [1, 7, 200]) {
+      expect(said('Not quite. [[highlight: chlorophyll]] absorbs light.', size)).toBe('Not quite. # chlorophyll absorbs light.');
+      expect(said('Not quite. [[highlight: chlorophyll]] It absorbs light.', size)).toBe('Not quite. # It absorbs light.');
+      expect(said('Look here. [[highlight: x^2]] is the square.', size)).toBe('Look here. # is the square.');
+    }
+    expect(said('Look at this. [[highlight: ATP]]')).toBe('Look at this. #');
+  });
 });
