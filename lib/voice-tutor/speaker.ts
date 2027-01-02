@@ -75,7 +75,7 @@ export function pickVoice<V extends { name: string; lang: string; default?: bool
 }
 
 /** Longest silence while a sentence is being made, before using the built-in voice for it. */
-const TOO_LONG_MS = 3500;
+const TOO_LONG_MS = 4500;
 /** After this many slow sentences in a row the device can't keep up. */
 const TOO_MANY_SLOW = 3;
 

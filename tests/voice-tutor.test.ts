@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { heardPart, ReplyReader, toWav, dropSilence, louder, loudness } from '@/lib/voice-tutor/reply';
-import { cleanHeard, cleanHistory, cleanVideo, hearingHint, isEcho, isListeningNoise, isUnfinished, lessonDue, lessonSearch, mustSketch, PICTURE_FACTS, pictureHint, systemPrompt, toMessages } from '../supabase/functions/voice-tutor/rules';
+import { cleanHeard, cleanHistory, cleanVideo, hearingHint, isEcho, isListeningNoise, instantOpening, isUnfinished, lessonDue, lessonSearch, turnNote, withNote, mustSketch, PICTURE_FACTS, pictureHint, systemPrompt, toMessages } from '../supabase/functions/voice-tutor/rules';
 import { isHandheld, pickVoice } from '@/lib/voice-tutor/speaker';
 import { besidePicture, curvePath, draw, EMPTY_BOARD, graphFrame, mathPieces, needsNewPage, placeLabels, ticks, type Board } from '@/lib/voice-tutor/board';
 import { PICTURES } from '@/lib/voice-tutor/pictures';
@@ -428,11 +428,16 @@ describe('a lesson built on a video', () => {
     const paused = systemPrompt('', '', '', false, 'what is light?', { video });
     expect(paused).toContain('Amoeba Sisters');
     expect(paused).toContain('paused on their screen at 1:15');
-    expect(paused).toMatch(/press Keep watching[^]*no new video\.$/);
-    const after = systemPrompt('', '', '', false, 'I just finished watching the video about photosynthesis.', { video: { ...video, watched: true } });
-    expect(after).toMatch(/Teach the ONE main idea[^]*given away\.$/);
-    expect(after).toContain('[[picture: photosynthesis]] and sketch');
-    expect(systemPrompt('', '', '', false, 'Explain photosynthesis', { lesson: true })).toMatch(/open with a video[^]*Ask no question this turn\.$/);
+    expect(turnNote('what is light?', { video })).toMatch(/press Keep watching[^]*no new video\.$/);
+    const done = 'I just finished watching the video about photosynthesis.';
+    const watched = { ...video, watched: true, open: false };
+    const opened = instantOpening(done, watched);
+    expect(opened).not.toBe('');
+    expect(instantOpening('What is light?', watched)).toBe('');
+    expect(turnNote(done, { video: watched, opened })).toMatch(/already said[^]*Teach the ONE main idea[^]*given away\.$/);
+    expect(systemPrompt('', '', '', false, done, { video: watched })).toContain('[[picture: photosynthesis]] and sketch');
+    expect(turnNote('Explain photosynthesis', { lesson: true })).toMatch(/open with a video[^]*Ask no question this turn\.$/);
+    expect(withNote('Hi', 'Be kind.')).toMatch(/^Hi\n\n\(Note from TaskTrack, not said by the student/);
     expect(cleanVideo({ channel: 'x' })).toBeNull();
   });
   it('opens with a video only when the topic is something to learn', () => {
@@ -454,5 +459,14 @@ describe('starting to speak sooner', () => {
   it('starts a long first sentence at a joining word', () => {
     const r = new ReplyReader();
     expect(r.push('Leaves look green to our eyes because chlorophyll absorbs')).toEqual([{ type: 'say', text: 'Leaves look green to our eyes' }]);
+  });
+  it('splits long sentences so the voice keeps up, and loses no words', () => {
+    const text = 'Got it. Leaves look green because the chlorophyll inside them soaks up red and blue light, which leaves mostly green light to bounce back to your eyes. Simple enough!';
+    const r = new ReplyReader();
+    const parts = [...r.push(text), ...r.end()].map((p) => (p.type === 'say' ? p.text : ''));
+    expect(parts.join(' ')).toBe(text);
+    expect(parts[0]).toBe('Got it.');
+    expect(Math.max(...parts.map((p) => p.length))).toBeLessThan(110);
+    expect(parts[1].length).toBeLessThan(75);
   });
 });

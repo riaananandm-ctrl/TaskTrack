@@ -22,17 +22,19 @@ const ONLY_DREW = 'There, it’s on the board. Which part should we go through f
 const ONLY_VIDEO = 'Let me find you a good video for that.';
 const NOTHING = 'Sorry, I lost my train of thought. Could you say that again?';
 
-/** The first sentence may start at a comma once this long, so there is less waiting. */
+/**
+ * Making a sentence takes the voice more than half as long as saying it, so long ones are
+ * made in parts: short at first, longer once there is talking to cover the wait.
+ */
 const FIRST_CHUNK = 28;
-/** With no comma to stop at, it may start before a joining word. */
-const FIRST_PHRASE = 48;
-const JOINING = /\s(?=(?:because|which|while|when|where|but|so|and|as|until|unless|since)\s)/g;
-const LONG_SENTENCE = 120;
+const partLength = (spoken: number) => (spoken === 0 ? FIRST_CHUNK : spoken === 1 ? 70 : 110);
+/** Places a sentence can be split without sounding odd. */
+const PAUSES = /[,;:](?=\s)|\u2014|\s\u2013(?=\s)|\s(?=(?:because|which|while|when|where|but|so|and|until|unless|since)\s)/g;
 const ABBREVIATION = /(?:\b(?:e\.g|i\.e|etc|vs|Dr|Mr|Mrs|Ms|Prof|St|approx|no|fig)|\b[A-Z])\.$/i;
 
 export class ReplyReader {
   private buffer = '';
-  private spoke = false;
+  private spoken = 0;
   private asked = false;
   /** The tutor started answering its own question: ignore the rest. */
   private over = false;
@@ -48,8 +50,8 @@ export class ReplyReader {
   /** The reply has all arrived. A call must never go silent, so a reply without words gets some. */
   end(): ReplyPart[] {
     const out = this.read(true);
-    if (!this.spoke) {
-      this.spoke = true;
+    if (!this.spoken) {
+      this.spoken = 1;
       out.push({ type: 'say', text: this.foundVideo ? ONLY_VIDEO : this.drew ? ONLY_DREW : NOTHING });
     }
     return out;
@@ -75,7 +77,7 @@ export class ReplyReader {
       }
       const speech = open > 0 ? this.buffer.slice(0, open) : this.buffer;
       const complete = final || open > 0;
-      const cut = sentenceEnd(speech, complete, this.spoke);
+      const cut = sentenceEnd(speech, complete, this.spoken);
       if (cut <= 0) break;
       const text = tidy(speech.slice(0, cut));
       this.buffer = this.buffer.slice(cut).trimStart();
@@ -87,7 +89,7 @@ export class ReplyReader {
         }
         this.asked = /\?["'”’)]*$/.test(text);
         out.push({ type: 'say', text });
-        this.spoke = true;
+        this.spoken++;
       }
     }
     return out;
@@ -105,8 +107,8 @@ function readMarker(inside: string): ReplyPart | null {
 }
 
 /** Where the first sayable piece of `s` ends, or 0 to wait for more. */
-function sentenceEnd(s: string, complete: boolean, spoke: boolean): number {
-  const stop = /[.!?…]+["'”’)]*(?=\s)|[!?]+(?=[A-Z])|\n+/g;
+function sentenceEnd(s: string, complete: boolean, spoken: number): number {
+  const stop = /[.!?\u2026]+["'\u201d\u2019)]*(?=\s)|[!?]+(?=[A-Z])|\n+/g;
   let m: RegExpExecArray | null;
   while ((m = stop.exec(s))) {
     const end = m.index + m[0].length;
@@ -114,24 +116,27 @@ function sentenceEnd(s: string, complete: boolean, spoke: boolean): number {
     if (!piece.trim()) continue;
     if (m[0] === '.' && (ABBREVIATION.test(piece) || /(?:^|\n)\s*\d+\.$/.test(piece))) continue;
     if (piece.trim().length < 4 && !complete) continue;
-    return end;
+    return partEnd(piece, spoken) || end;
   }
   // A single "[" at the end may be the start of a marker.
-  if (complete) return s.length;
-  const limit = spoke ? LONG_SENTENCE : FIRST_CHUNK;
-  if (s.length > limit) {
-    const comma = /[,;:](?=\s)|—|\s–(?=\s)/g;
-    comma.lastIndex = spoke ? Math.floor(limit / 2) : 10;
-    const c = comma.exec(s);
-    if (c) return c.index + c[0].length;
+  return partEnd(s, spoken) || (complete ? s.length : 0);
+}
+
+/** Where to split something too long to voice in one go, or 0 to keep it whole. */
+function partEnd(s: string, spoken: number): number {
+  const limit = partLength(spoken);
+  if (s.trim().length <= limit * 1.3) return 0;
+  let best = 0;
+  PAUSES.lastIndex = 0;
+  for (let m = PAUSES.exec(s); m; m = PAUSES.exec(s)) {
+    const at = m.index + m[0].length;
+    if (at < (m[0].trim() ? 10 : 18)) continue;
+    if (s.length - at < 15) break;
+    if (best && at > limit) break;
+    best = at;
+    if (spoken === 0 || at > limit) break;
   }
-  // Making a whole long sentence takes the voice seconds, so begin with the first part of it.
-  if (!spoke && s.length > FIRST_PHRASE) {
-    JOINING.lastIndex = 18;
-    const j = JOINING.exec(s);
-    if (j) return j.index + 1;
-  }
-  return 0;
+  return best;
 }
 
 function tidy(text: string): string {

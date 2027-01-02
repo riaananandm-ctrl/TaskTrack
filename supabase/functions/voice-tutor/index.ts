@@ -1,7 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import {
-  cleanHeard, cleanHistory, cleanVideo, hearingHint, isEcho, isListeningNoise, isUnfinished, lessonDue, lessonSearch, mustSketch, SKETCH_OPENING,
-  systemPrompt, toMessages, type HeardSegment,
+  cleanHeard, cleanHistory, cleanVideo, hearingHint, instantOpening, isEcho, isListeningNoise, isUnfinished, lessonDue, lessonSearch, mustSketch,
+  systemPrompt, toMessages, turnNote, withNote, type HeardSegment,
 } from './rules.ts';
 
 /**
@@ -32,8 +32,8 @@ const COST = 1;
 const MAX_AUDIO_BYTES = 2_000_000; // about 60 seconds of 16 kHz mono WAV
 // Groq may count this against the per-minute limit up front, so keep it near what a turn needs.
 const MAX_REPLY_TOKENS = 1000;
-// Working out where the parts of a drawing go takes more thinking.
-const MAX_SKETCH_TOKENS = 2000;
+// Laying out a drawing, or planning an explanation, takes more thinking.
+const MAX_THINKING_TOKENS = 2000;
 const HEAR_TIMEOUT_MS = 15_000;
 const REPLY_TIMEOUT_MS = 30_000;
 
@@ -95,24 +95,24 @@ async function hear(key: string, audio: File, hint: string): Promise<string | nu
   return null;
 }
 
-function speedOptions(model: string, sketching: boolean): Record<string, unknown> {
-  if (model.startsWith('openai/gpt-oss')) return { reasoning_effort: sketching ? 'medium' : 'low', include_reasoning: false };
+function speedOptions(model: string, thinking: boolean): Record<string, unknown> {
+  if (model.startsWith('openai/gpt-oss')) return { reasoning_effort: thinking ? 'medium' : 'low', include_reasoning: false };
   if (model.startsWith('qwen/')) return { reasoning_effort: 'none' };
   return { reasoning_effort: 'low' };
 }
 
-async function openReply(base: string, key: string, model: string, messages: unknown[], sketching: boolean): Promise<ReadableStream<Uint8Array> | null> {
+async function openReply(base: string, key: string, model: string, messages: unknown[], thinking: boolean): Promise<ReadableStream<Uint8Array> | null> {
   const send = (extra: Record<string, unknown>) => fetch(`${base}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
     body: JSON.stringify({
       model, messages, temperature: 0.7, stream: true, stream_options: { include_usage: true },
-      max_completion_tokens: sketching ? MAX_SKETCH_TOKENS : MAX_REPLY_TOKENS, ...extra,
+      max_completion_tokens: thinking ? MAX_THINKING_TOKENS : MAX_REPLY_TOKENS, ...extra,
     }),
     signal: AbortSignal.timeout(REPLY_TIMEOUT_MS),
   });
   try {
-    let res = await send(speedOptions(model, sketching));
+    let res = await send(speedOptions(model, thinking));
     if (res.status === 400 || res.status === 422) {
       await res.body?.cancel();
       res = await send({});
@@ -236,16 +236,18 @@ Deno.serve(async (req: Request) => {
         send({ heard });
         if (gone) return;
 
-        const sketching = mustSketch(heard);
         const lesson = lessonDue(heard, video, !history.some((t) => t.role === 'student'));
+        const opened = lesson ? '' : instantOpening(heard, video);
+        // Worth a little more thought, and the student is already hearing the opening.
+        const thinking = !!opened || mustSketch(heard);
         const messages = [
-          { role: 'system', content: systemPrompt(topic, board, studentBoard, payload.studentDrew === true, heard, { video, lesson, opened: sketching ? SKETCH_OPENING : '' }) },
-          ...toMessages(history), { role: 'user', content: heard },
+          { role: 'system', content: systemPrompt(topic, lesson ? '' : board, studentBoard, payload.studentDrew === true, heard, { video, lesson }) },
+          ...toMessages(history), { role: 'user', content: withNote(heard, turnNote(heard, { video, lesson, opened })) },
         ];
         const attempts: [string, string, string][] = TUTOR_MODELS.map((m) => [GROQ, groqKey, m]);
         if (geminiKey) for (const m of BACKUP_MODELS) attempts.push([GEMINI, geminiKey, m]);
         // Start the answer while the credit is being taken; it is thrown away if there isn't one.
-        const first = openReply(...attempts[0], messages, sketching);
+        const first = openReply(...attempts[0], messages, thinking);
         const dropFirst = () => void first.then((b) => b?.cancel()).catch(() => {});
 
         const { data, error } = await supabase.rpc('reserve_ai_credits', { p_cost: COST });
@@ -265,12 +267,13 @@ Deno.serve(async (req: Request) => {
         }
         reserved = true;
 
-        if (sketching) send({ t: `${SKETCH_OPENING}\n` });
+        if (opened) send({ t: `${opened}\n` });
+        if (lesson && board) send({ t: '[[clear]]\n' });
         let tokens = 0;
         let reply = '';
         for (const [i, [base, key, model]] of attempts.entries()) {
           if (gone) { if (i === 0) dropFirst(); break; }
-          const body = await (i === 0 ? first : openReply(base, key, model, messages, sketching));
+          const body = await (i === 0 ? first : openReply(base, key, model, messages, thinking));
           if (!body) continue;
           try {
             tokens += await readReply(body, (t) => { said = true; reply += t; send({ t }); });
