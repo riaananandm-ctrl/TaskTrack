@@ -77,6 +77,8 @@ interface Turn {
 }
 
 const TUTOR_URL = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/voice-tutor`;
+/** Longest wait for a downloaded voice to get going. The call moves to it once it is ready. */
+const WARM_UP_MS = 8000;
 const NUDGE_AFTER_MS = 40_000;
 /** This many false interruptions and the microphone must be hearing the speakers. */
 const ECHOES = 1;
@@ -153,10 +155,17 @@ export class TutorCall {
     const voice = (async () => {
       if (!(await canUseHeart())) return;
       const skip = new Promise<'skip'>((r) => { this.useDeviceVoice = () => r('skip'); });
-      const loading = loadHeart((v) => { if (this.state.phase === 'loading') this.set({ loaded: v }); });
+      let warming: number | null = null;
+      const loading = loadHeart((v) => {
+        if (this.state.phase !== 'loading') return;
+        this.set({ loaded: v });
+        // Downloaded, but a busy computer can take long to get it going: start without it.
+        if (v >= 0.98) warming ??= window.setTimeout(() => this.skipVoice(), WARM_UP_MS);
+      });
       // If they start without it, move to the good voice as soon as it is here.
       void loading.then(() => { this.heartArrived = true; if (this.state.phase === 'listening') this.betterVoice(); }, () => {});
       const got = await Promise.race([loading, skip]).catch(() => 'skip' as const);
+      if (warming !== null) window.clearTimeout(warming);
       if (got !== 'skip') speaker.useHeart();
     })();
 
