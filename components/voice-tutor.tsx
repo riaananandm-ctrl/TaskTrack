@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Check, Hand, Loader2, Lock, Mic, MicOff, Phone, PhoneOff, Send, X } from 'lucide-react';
+import { Check, Hand, Loader2, Lock, Mic, MicOff, Phone, PhoneOff, Play, Send, X } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { getProfileEntitlements } from '@/lib/entitlements';
 import { useAiCredits } from '@/lib/ai-credits';
@@ -21,7 +21,7 @@ const STATUS: Record<Phase, string> = {
   hearing: 'Listening. Take your time.',
   thinking: 'Thinking…',
   speaking: 'Talking. Cut in any time.',
-  watching: 'Watching the video. Your mic is off.',
+  watching: 'Watching the video. Pause it to ask something.',
   ended: 'Call ended',
 };
 
@@ -107,7 +107,7 @@ export function TutorScreen({ unlocked, creditsLeft }: { unlocked: boolean; cred
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Voice Tutor</h1>
         <p className="mt-1 text-muted-foreground">
-          Call your tutor, talk it through and watch it on the whiteboard. Interrupt whenever you like.
+          Your tutor plays a short video, explains it on the whiteboard, then checks you’ve got it. Interrupt whenever you like.
         </p>
       </div>
 
@@ -125,7 +125,7 @@ export function TutorScreen({ unlocked, creditsLeft }: { unlocked: boolean; cred
           <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary"><Lock className="h-5 w-5" /></span>
           <h2 className="mt-4 text-lg font-semibold">The Voice Tutor is part of Premium and Max</h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-            A live call with an AI tutor that explains things out loud, draws on a whiteboard, asks you questions and finds videos for you.
+            A live call with an AI tutor that plays a short video with you, explains it out loud on a whiteboard and checks you’ve understood.
           </p>
           <Button asChild className="mt-5"><Link href="/app/premium">See plans</Link></Button>
         </div>
@@ -148,7 +148,7 @@ export function TutorScreen({ unlocked, creditsLeft }: { unlocked: boolean; cred
               ? 'On a phone or tablet the tutor uses your device’s own voice. For the best voice, call from a laptop.'
               : 'The first call downloads the tutor’s voice (about 330 MB), so use Wi-Fi. After that it starts quickly.'}</li>
             <li>What you say goes to Groq to be turned into text. TaskTrack doesn’t save recordings or the call.</li>
-            <li>Pause as long as you need while you think. The tutor answers after 3 seconds of quiet.</li>
+            <li>The tutor answers about a second after you finish, and waits longer if you stop mid-sentence.</li>
             <li>The tutor is an AI and can be wrong. Check anything important.</li>
           </ul>
         </form>
@@ -157,7 +157,7 @@ export function TutorScreen({ unlocked, creditsLeft }: { unlocked: boolean; cred
       {(live || call.lines.length > 0) && unlocked && (
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
           <div className={full ? 'fixed inset-0 z-[70] flex flex-col gap-3 bg-background p-3' : 'min-w-0 space-y-4 max-lg:order-2'}>
-            {call.video && <div className={full ? 'mx-auto w-full max-w-4xl overflow-y-auto' : ''}><VideoPanel key={call.video.videoId} video={call.video} onClose={(w) => ref.current?.closeVideo(w)} /></div>}
+            {call.video && <div className={full ? 'mx-auto w-full max-w-4xl overflow-y-auto' : ''}><VideoPanel key={call.video.videoId} video={call.video} onClose={(w) => ref.current?.closeVideo(w)} onAsk={() => ref.current?.pauseVideo()} onPlay={() => ref.current?.keepWatching()} onTime={(s) => ref.current?.videoAt(s)} /></div>}
             <TutorBoard
               key={callNumber}
               board={call.board} pages={call.pages} talking={call.phase === 'speaking'} full={full} onFull={setFull}
@@ -293,10 +293,21 @@ function Bars() {
   );
 }
 
-function VideoPanel({ video, onClose }: { video: NonNullable<CallState['video']>; onClose: (watched: boolean) => void }) {
+function VideoPanel({ video, onClose, onAsk, onPlay, onTime }: {
+  video: NonNullable<CallState['video']>; onClose: (watched: boolean) => void; onAsk: () => void; onPlay: () => void; onTime: (seconds: number) => void;
+}) {
   const frame = useRef<HTMLIFrameElement>(null);
   const done = useRef(onClose);
   done.current = onClose;
+  const time = useRef(onTime);
+  time.current = onTime;
+  const { paused } = video;
+  const played = useRef(false);
+  useEffect(() => {
+    if (!paused && !played.current) return; // it starts by itself
+    played.current = true;
+    frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func: paused ? 'pauseVideo' : 'playVideo', args: [] }), '*');
+  }, [paused]);
 
   // YouTube tells the page when the video ends; then the tutor comes back.
   useEffect(() => {
@@ -305,6 +316,7 @@ function VideoPanel({ video, onClose }: { video: NonNullable<CallState['video']>
       try {
         const d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
         const state = d?.event === 'onStateChange' ? d.info : d?.info?.playerState;
+        if (typeof d?.info?.currentTime === 'number') time.current(d.info.currentTime);
         if (state === 0) done.current(true);
       } catch { /* not a player message */ }
     };
@@ -330,7 +342,10 @@ function VideoPanel({ video, onClose }: { video: NonNullable<CallState['video']>
       <p className="mt-2 line-clamp-1 text-sm font-medium">{video.title}</p>
       <p className="text-xs text-muted-foreground">{video.channel}</p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button type="button" size="sm" onClick={() => onClose(true)}>I’ve watched it, quiz me</Button>
+        {paused
+          ? <Button type="button" size="sm" className="gap-1.5" onClick={onPlay}><Play className="h-3.5 w-3.5" /> Keep watching</Button>
+          : <Button type="button" size="sm" className="gap-1.5" onClick={onAsk}><Hand className="h-3.5 w-3.5" /> Pause and ask</Button>}
+        <Button type="button" size="sm" variant="outline" onClick={() => onClose(true)}>I’ve watched it, go through it with me</Button>
         <Button type="button" size="sm" variant="outline" className="gap-1.5" onClick={() => onClose(false)}><X className="h-3.5 w-3.5" /> Close video</Button>
       </div>
     </div>

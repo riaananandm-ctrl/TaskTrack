@@ -42,8 +42,10 @@ export interface EarsEvents {
   onLevel(level: number): void;
 }
 
-/** People stop to think. Only this much silence means they have finished talking. */
-export const FINISHED_AFTER_MS = 3000;
+/** This much silence and the tutor looks at what was said. A finished thought gets an answer straight away. */
+export const FINISHED_AFTER_MS = 1000;
+/** Stopped in the middle of a sentence: give them this much longer to carry on. */
+export const THINKING_TIME_MS = 2000;
 /** Send a very long turn before it outgrows what the server accepts. */
 const LONGEST_TURN_MS = 50_000;
 
@@ -86,7 +88,7 @@ export async function openEars(stream: MediaStream, ctx: AudioContext, events: E
       if (frame) events.onLevel(loudness(frame));
       if (!talkingSince) return;
       if (isSpeech > QUIET.positiveSpeechThreshold) lastVoice = now;
-      setPausing(now - lastVoice > 900);
+      setPausing(now - lastVoice > 500);
       if (now - talkingSince > LONGEST_TURN_MS) { talkingSince = now; void finish(); }
     },
     onSpeechStart: () => { talkingSince = lastVoice = performance.now(); events.onSound(); },

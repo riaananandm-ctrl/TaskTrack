@@ -1,5 +1,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { cleanHeard, cleanHistory, hearingHint, isEcho, isListeningNoise, mustSketch, systemPrompt, toMessages, type HeardSegment } from './rules.ts';
+import {
+  cleanHeard, cleanHistory, cleanVideo, hearingHint, isEcho, isListeningNoise, isUnfinished, lessonDue, lessonSearch, mustSketch, SKETCH_OPENING,
+  systemPrompt, toMessages, type HeardSegment,
+} from './rules.ts';
 
 /**
  * Voice tutor (Premium and Max only): one turn of a live call.
@@ -8,6 +11,7 @@ import { cleanHeard, cleanHistory, hearingHint, isEcho, isListeningNoise, mustSk
  * spoke, `audio` (a short WAV). The answer is a stream of server-sent events:
  *   {heard}            what the student said
  *   {ignored: reason}  nothing to answer (noise, echo, "mm-hm"); the tutor carries on
+ *   {waiting}          they stopped mid-sentence: what was said so far, not answered yet
  *   {t}                the next words of the tutor's reply
  *   {done, usage}      finished
  *   {error: {code, message}}
@@ -41,6 +45,9 @@ const TUTOR_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss
 // Text only, when Groq is out of quota. Voice recordings are never sent to Google.
 const BACKUP_MODELS = ['gemini-3.5-flash', 'gemini-3.5-flash-lite'];
 
+/** Who a sign-in belongs to, remembered for a few minutes so each answer doesn't wait for it to be checked again. */
+const KNOWN_FOR_MS = 5 * 60_000;
+const known = new Map<string, { userId: string; until: number }>();
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
@@ -160,13 +167,19 @@ Deno.serve(async (req: Request) => {
   });
 
   // Who is calling, and their plan, come from the database, never from the request.
-  const [{ data: userData, error: userError }, { data: access }] = await Promise.all([
-    supabase.auth.getUser(), supabase.rpc('get_tool_access'),
-  ]);
-  const userId = userData?.user?.id;
-  if (userError || !userId) return fail('signin', 'Please sign in again and retry.', 401);
-  const plan = (access as Record<string, unknown> | null)?.plan;
-  if (plan !== 'pro' && plan !== 'max') return fail('premium', 'The voice tutor is part of Premium and Max.', 403);
+  const remembered = known.get(authHeader);
+  let userId = remembered && remembered.until > Date.now() ? remembered.userId : '';
+  if (!userId) {
+    const [{ data: userData, error: userError }, { data: access }] = await Promise.all([
+      supabase.auth.getUser(), supabase.rpc('get_tool_access'),
+    ]);
+    if (userError || !userData?.user?.id) return fail('signin', 'Please sign in again and retry.', 401);
+    const plan = (access as Record<string, unknown> | null)?.plan;
+    if (plan !== 'pro' && plan !== 'max') return fail('premium', 'The voice tutor is part of Premium and Max.', 403);
+    userId = userData.user.id;
+    if (known.size > 500) known.clear();
+    known.set(authHeader, { userId, until: Date.now() + KNOWN_FOR_MS });
+  }
 
   if (Number(req.headers.get('Content-Length') ?? 0) > MAX_AUDIO_BYTES + 100_000) {
     return fail('too_long', 'That was a bit long for me. Try a shorter question.', 413);
@@ -192,6 +205,7 @@ Deno.serve(async (req: Request) => {
   const typed = str(payload.text, 1500);
   const tutorWasSaying = str(payload.tutorWasSaying, 1500);
   const history = cleanHistory(payload.history);
+  const video = cleanVideo(payload.video);
   if (!audio && !typed) return fail('bad_request', 'Say or type something first.', 400);
 
   let gone = false;
@@ -217,11 +231,25 @@ Deno.serve(async (req: Request) => {
             : tutorWasSaying && isEcho(heard, tutorWasSaying) ? 'echo'
             : payload.tutorTalking === true && isListeningNoise(heard) ? 'listening' : null;
           if (reason) { send({ ignored: reason }); return; }
+          if (payload.early === true && isUnfinished(heard)) { send({ waiting: heard }); return; }
         }
         send({ heard });
         if (gone) return;
 
+        const sketching = mustSketch(heard);
+        const lesson = lessonDue(heard, video, !history.some((t) => t.role === 'student'));
+        const messages = [
+          { role: 'system', content: systemPrompt(topic, board, studentBoard, payload.studentDrew === true, heard, { video, lesson, opened: sketching ? SKETCH_OPENING : '' }) },
+          ...toMessages(history), { role: 'user', content: heard },
+        ];
+        const attempts: [string, string, string][] = TUTOR_MODELS.map((m) => [GROQ, groqKey, m]);
+        if (geminiKey) for (const m of BACKUP_MODELS) attempts.push([GEMINI, geminiKey, m]);
+        // Start the answer while the credit is being taken; it is thrown away if there isn't one.
+        const first = openReply(...attempts[0], messages, sketching);
+        const dropFirst = () => void first.then((b) => b?.cancel()).catch(() => {});
+
         const { data, error } = await supabase.rpc('reserve_ai_credits', { p_cost: COST });
+        if (error || !(Array.isArray(data) ? data[0] : data)?.allowed) dropFirst();
         if (error) {
           const fast = /rate_limited/.test(error.message);
           if (!fast) console.error('Credit reservation failed:', error.message);
@@ -237,18 +265,15 @@ Deno.serve(async (req: Request) => {
         }
         reserved = true;
 
-        const messages = [
-          { role: 'system', content: systemPrompt(topic, board, studentBoard, payload.studentDrew === true, heard) }, ...toMessages(history), { role: 'user', content: heard },
-        ];
-        const attempts: [string, string, string][] = TUTOR_MODELS.map((m) => [GROQ, groqKey, m]);
-        if (geminiKey) for (const m of BACKUP_MODELS) attempts.push([GEMINI, geminiKey, m]);
+        if (sketching) send({ t: `${SKETCH_OPENING}\n` });
         let tokens = 0;
-        for (const [base, key, model] of attempts) {
-          if (gone) break;
-          const body = await openReply(base, key, model, messages, mustSketch(heard));
+        let reply = '';
+        for (const [i, [base, key, model]] of attempts.entries()) {
+          if (gone) { if (i === 0) dropFirst(); break; }
+          const body = await (i === 0 ? first : openReply(base, key, model, messages, sketching));
           if (!body) continue;
           try {
-            tokens += await readReply(body, (t) => { said = true; send({ t }); });
+            tokens += await readReply(body, (t) => { said = true; reply += t; send({ t }); });
           } catch (e) {
             console.error(`Tutor stream broke (${model}):`, e instanceof Error ? e.message : 'unknown');
           }
@@ -259,6 +284,8 @@ Deno.serve(async (req: Request) => {
           if (!gone) send({ error: { code: 'busy', message: 'I’m a bit busy right now. Try again in a minute. That didn’t use a credit.' } });
           return;
         }
+        // The lesson depends on the video, so never leave it to the model to remember.
+        if (lesson && !reply.includes('[[video:')) send({ t: `\n[[video: ${lessonSearch(heard)} explained]]` });
         const extraRaw = await serviceRpc(userId, 'charge_ai_tokens_for', { p_tokens: Math.round(tokens), p_base_cost: COST });
         const extra = typeof extraRaw === 'number' ? extraRaw : 0;
         send({ done: true, usage: { cost: COST + extra, remaining: Math.max(credit.remaining - extra, 0) } });

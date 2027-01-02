@@ -2,8 +2,8 @@ import { supabase } from '@/lib/supabase/client';
 import { announceCreditsChanged } from '@/lib/ai-credits';
 import { findVideo } from '@/lib/videos';
 import { besidePicture, draw, EMPTY_BOARD, needsNewPage, type Board } from './board';
-import { openEars, type Ears } from './ears';
-import { louder, ReplyReader, toWav } from './reply';
+import { openEars, THINKING_TIME_MS, type Ears } from './ears';
+import { louder, ReplyReader, startsWithVideo, toWav } from './reply';
 import { canUseHeart, loadHeart, Speaker, type VoiceKind } from './speaker';
 
 /**
@@ -15,7 +15,13 @@ import { canUseHeart, loadHeart, Speaker, type VoiceKind } from './speaker';
 export type Phase = 'idle' | 'loading' | 'listening' | 'hearing' | 'thinking' | 'speaking' | 'watching' | 'ended';
 
 export interface CallLine { id: number; who: 'student' | 'tutor'; text: string }
-export interface CallVideo { videoId: string; title: string; channel: string; query: string }
+export interface CallVideo {
+  videoId: string; title: string; channel: string; query: string;
+  /** What its YouTube page says it covers. */
+  about: string;
+  /** Stopped so the student can ask something. */
+  paused: boolean;
+}
 
 export interface CallState {
   phase: Phase;
@@ -62,6 +68,8 @@ interface Turn {
   /** This turn put up a ready-made picture. */
   pictured?: boolean;
   video: string | null;
+  /** The student's line in the conversation, in case they carry on and it has to be redone. */
+  askedLine?: number;
   /** The student spoke over the tutor. */
   cutIn: boolean;
   /** The turn on hold until we know this one is real speech. */
@@ -89,6 +97,14 @@ export class TutorCall {
   private ctx: AudioContext | null = null;
   private stream: MediaStream | null = null;
   private cutIn = false;
+  /** They stopped mid-sentence: what they said so far, and the timer that answers it anyway. */
+  private hold: { timer: number; go: () => void } | null = null;
+  /** The turn the tutor was still thinking about when the student carried on talking. */
+  private resumed: Turn | null = null;
+  /** They pressed "I'm done", so don't wait for the rest of a sentence. */
+  private answerNow = false;
+  /** The latest video of the call, so the tutor can teach from it. */
+  private lesson: { video: CallVideo; at: number; watched: boolean } | null = null;
   private lastSaid = { text: '', at: 0 };
   /** When the sound now being heard began. */
   private soundAt = 0;
@@ -116,6 +132,8 @@ export class TutorCall {
   /** Must be called from a click, or browsers won't allow sound. */
   async start() {
     this.set({ phase: 'loading' });
+    const opener = startsWithVideo(this.topic);
+    if (opener) void findVideo(this.topic, true); // ready by the time the tutor has said hello
     const ctx = new AudioContext();
     this.ctx = ctx;
     void ctx.resume();
@@ -157,9 +175,11 @@ export class TutorCall {
     speaker.onIdle = () => this.tutorFinished();
     speaker.onTooSlow = () => { this.heartArrived = false; this.set({ voice: 'device' }); };
     await this.ears?.listen(true);
-    this.sayLocal(this.topic
-      ? `Hey! So, ${this.topic}. Tell me what you already know about it, even if it's messy.`
-      : 'Hey! What are we working on today?');
+    if (opener) {
+      this.sayLocal(`Hey! Let's do ${this.topic}. We'll start with a short video, then I'll go through it with you. Pause it whenever you want to ask me something.`, this.topic);
+    } else {
+      this.sayLocal(this.topic ? `Hey! So, ${this.topic}. Tell me exactly where you're stuck.` : 'Hey! What do you want to learn today?');
+    }
   }
 
   private async hearWith(stream: MediaStream | null) {
@@ -209,7 +229,12 @@ export class TutorCall {
   }
 
   /** The student says they are done, so answer without waiting for the pause. */
-  finishNow() { if (this.state.phase === 'hearing') void this.ears?.finish(); }
+  finishNow() {
+    if (this.hold) { this.hold.go(); return; }
+    if (this.state.phase !== 'hearing') return;
+    this.answerNow = true;
+    void this.ears?.finish();
+  }
 
   /** What the student added to the board themselves. */
   studentBoard(text: string, drew: boolean) { this.theirBoard = { text: text.slice(0, 600), drew }; }
@@ -225,6 +250,7 @@ export class TutorCall {
 
   setMuted(muted: boolean) {
     if (!this.ears) return;
+    this.hold?.go();
     this.set({ mic: muted ? 'muted' : 'on' });
     if (this.state.phase === 'hearing') { this.speaker?.resume(); this.set({ phase: this.restPhase() }); }
     if (this.state.phase !== 'watching') void this.ears.listen(!muted);
@@ -240,7 +266,7 @@ export class TutorCall {
   type(text: string) {
     const t = text.trim();
     if (!t || this.over || this.state.phase === 'loading' || this.state.phase === 'idle') return;
-    if (this.state.phase === 'watching') this.leaveVideo();
+    if (this.state.phase === 'watching') this.pauseVideo();
     this.speaker?.pause();
     void this.send({ text: t });
   }
@@ -248,15 +274,40 @@ export class TutorCall {
   /** The video was closed. `watched` asks the tutor to check they understood it. */
   closeVideo(watched: boolean) {
     const video = this.state.video;
-    if (!video) return;
+    if (!video || this.over) return;
+    if (this.state.phase !== 'watching') this.giveUpTurn();
+    if (this.lesson) this.lesson.watched ||= watched;
     this.leaveVideo();
-    if (watched) void this.send({ text: `I just finished watching the video about ${video.query}. Ask me one question to check I got it.` });
+    if (watched) void this.send({ text: `I just finished watching the video about ${video.query}. Teach me the main idea, then check I got it.` });
     else this.rest();
   }
+
+  /** Stop the video to ask something, like putting a hand up in class. */
+  pauseVideo() {
+    const { video, phase } = this.state;
+    if (!video || phase !== 'watching') return;
+    this.set({ video: { ...video, paused: true } });
+    if (this.state.mic === 'on') void this.ears?.listen(true);
+    this.rest();
+  }
+
+  keepWatching() {
+    const { video } = this.state;
+    if (!video?.paused || this.over) return;
+    this.giveUpTurn();
+    this.clearQuiet();
+    this.ears?.tutorTalking(false);
+    void this.ears?.listen(false);
+    this.set({ video: { ...video, paused: false }, phase: 'watching', pausing: false });
+  }
+
+  /** How far the video has played, in seconds. */
+  videoAt(seconds: number) { if (this.lesson) this.lesson.at = seconds; }
 
   end() {
     if (this.over) return;
     this.clearQuiet();
+    this.dropHold();
     this.turn?.previous?.abort.abort();
     this.turn?.abort.abort();
     this.turn = null;
@@ -274,6 +325,8 @@ export class TutorCall {
     if (this.over || this.state.phase === 'watching') return;
     this.clearQuiet();
     this.nudged = false;
+    this.dropHold();
+    this.resumed = this.state.phase === 'thinking' ? this.turn : null;
     this.cutIn = this.state.phase === 'speaking';
     this.speaker?.pause();
     this.set({ phase: 'hearing', problem: null, unheard: false });
@@ -281,31 +334,59 @@ export class TutorCall {
 
   private studentFinished(samples: Float32Array) {
     if (this.over || this.state.phase !== 'hearing') return;
-    // They paused mid-thought and carried on before we had understood the first half.
+    // They paused mid-thought and carried on before the tutor had said anything: it is all one question.
     const before = this.turn;
-    if (before?.samples && !before.heard) {
+    if (before?.samples && (!before.heard || before === this.resumed)) {
       before.abort.abort();
       const joined = new Float32Array(before.samples.length + samples.length);
       joined.set(before.samples);
       joined.set(samples, before.samples.length);
       samples = joined;
-      this.turn = before.previous;
+      if (before.heard) {
+        if (this.history[this.history.length - 1]?.role === 'student') this.history.pop();
+        this.set({ lines: this.state.lines.filter((l) => l.id !== before.askedLine && l.id !== before.lineId) });
+        this.speaker?.clear();
+      }
+      this.turn = before.heard ? null : before.previous;
       this.cutIn ||= before.cutIn;
     }
     void this.send({ samples: samples.length > MAX_SAMPLES ? samples.slice(-MAX_SAMPLES) : samples });
   }
 
+  /** They stopped in the middle of a sentence. Wait a little, then answer what there is. */
+  private waitForMore(turn: Turn, heard: string) {
+    this.dropHold();
+    const go = () => {
+      this.dropHold();
+      if (this.over || this.turn !== turn) return;
+      this.turn = turn.previous;
+      this.cutIn = turn.cutIn;
+      void this.send({ text: heard, kept: turn.samples ?? undefined });
+    };
+    this.hold = { timer: window.setTimeout(go, THINKING_TIME_MS), go };
+    this.set({ phase: 'hearing', pausing: false });
+  }
+  private dropHold() {
+    if (this.hold) window.clearTimeout(this.hold.timer);
+    this.hold = null;
+  }
+
   // ---- the tutor ----
 
-  private async send(input: { samples?: Float32Array; text?: string }) {
+  /** `kept` is the recording behind `text`, in case they carry on talking. */
+  private async send(input: { samples?: Float32Array; text?: string; kept?: Float32Array }) {
     const speaker = this.speaker;
     if (!speaker) return;
     this.clearQuiet();
+    this.dropHold();
+    const early = !this.answerNow;
+    this.answerNow = false;
+    this.resumed = null;
     const previous = this.turn;
     const cutIn = this.cutIn;
     this.cutIn = false;
     const turn: Turn = {
-      abort: new AbortController(), samples: input.samples ?? null, heard: false, finished: false, text: '', lineId: null, video: null,
+      abort: new AbortController(), samples: input.samples ?? input.kept ?? null, heard: false, finished: false, text: '', lineId: null, video: null,
       cutIn, previous,
     };
     this.turn = turn;
@@ -320,6 +401,8 @@ export class TutorCall {
       studentBoard: this.theirBoard.text,
       studentDrew: this.theirBoard.drew,
       text: input.text,
+      early: early && !!input.samples,
+      video: this.lesson ? { ...this.lesson.video, at: Math.round(this.lesson.at), watched: this.lesson.watched } : null,
       tutorWasSaying: input.samples ? (cutIn ? speaker.saying : justSaid) : '',
       // "Yeah" while the tutor talks means go on. After a question it is an answer.
       tutorTalking: cutIn && !/\?["'”)]*$/.test(speaker.saying),
@@ -334,11 +417,12 @@ export class TutorCall {
         // A turn on hold keeps reading, so it can carry on if this was only a cough.
         if (turn.abort.signal.aborted) return;
         if (event.ignored) { ignored = true; break; }
+        if (event.waiting) { if (this.turn === turn) this.waitForMore(turn, event.waiting); return; }
         if (event.error) throw new TurnError(event.error.code, event.error.message);
         if (event.heard) {
           turn.heard = true;
           turn.asked = event.heard;
-          this.takeTurn(previous, event.heard);
+          turn.askedLine = this.takeTurn(previous, event.heard);
         }
         if (event.t) {
           turn.text += event.t;
@@ -361,12 +445,12 @@ export class TutorCall {
   }
 
   /** The student really said something: the old turn is over. */
-  private takeTurn(previous: Turn | null, heard: string) {
+  private takeTurn(previous: Turn | null, heard: string): number {
     previous?.abort.abort();
     this.commitTutor(previous, true);
     this.speaker?.clear();
     this.history.push({ role: 'student', text: heard });
-    this.addLine('student', heard);
+    return this.addLine('student', heard);
   }
 
   /** It was only a noise: go back to whatever was happening. */
@@ -407,6 +491,7 @@ export class TutorCall {
         });
       } else if (!turn.video) {
         turn.video = part.query;
+        void findVideo(part.query, true); // look while the tutor is still talking
       }
     }
   }
@@ -444,7 +529,7 @@ export class TutorCall {
 
   private async openVideo(query: string) {
     this.set({ phase: 'thinking' });
-    const found = await findVideo(query);
+    const found = await findVideo(query, true);
     if (this.over || this.state.phase !== 'thinking' || this.turn) return;
     if (!found.ok) {
       this.sayLocal('I couldn’t find a good video for that one, so let’s work through it together. Which part feels hardest?');
@@ -452,7 +537,9 @@ export class TutorCall {
     }
     // Stop listening, or the video itself would interrupt the call.
     await this.ears?.listen(false);
-    this.set({ phase: 'watching', video: { videoId: found.videoId, title: found.title, channel: found.channel, query } });
+    const video = { videoId: found.videoId, title: found.title, channel: found.channel, about: found.about ?? '', query, paused: false };
+    this.lesson = { video, at: 0, watched: false };
+    this.set({ phase: 'watching', video });
   }
 
   private leaveVideo() {
@@ -475,9 +562,9 @@ export class TutorCall {
   }
 
   /** Something the app says itself: instant, and costs no credits. */
-  private sayLocal(text: string) {
+  private sayLocal(text: string, video: string | null = null) {
     this.turn = {
-      abort: new AbortController(), samples: null, heard: true, finished: true, text, lineId: this.addLine('tutor', text), video: null,
+      abort: new AbortController(), samples: null, heard: true, finished: true, text, lineId: this.addLine('tutor', text), video,
       cutIn: false, previous: null,
     };
     this.speaker?.say(text);
@@ -543,7 +630,7 @@ class TurnError extends Error {
 }
 
 interface TurnEvent {
-  heard?: string; t?: string; ignored?: string; done?: boolean; error?: { code: string; message: string };
+  heard?: string; t?: string; ignored?: string; waiting?: string; done?: boolean; error?: { code: string; message: string };
 }
 
 async function* openTurn(form: FormData, signal: AbortSignal): AsyncGenerator<TurnEvent> {

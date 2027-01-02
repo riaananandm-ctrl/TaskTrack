@@ -179,3 +179,8 @@ export function toWav(samples: Float32Array, rate = 16000): Blob {
   }
   return new Blob([view.buffer], { type: 'audio/wav' });
 }
+
+/** A topic to learn starts with a video. Homework or a request for a quiz starts with talking. */
+export function startsWithVideo(topic: string): boolean {
+  return topic.length > 2 && !/\b(?:quiz|test|homework|question|problem|help|essay|paragraph|assignment|ia|ee|tok|cas)\b|[=?]/i.test(topic);
+}

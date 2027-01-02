@@ -9,6 +9,9 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
  * age-restriction check still apply. Results are cached in video_lookup_cache. Needs the YOUTUBE_API_KEY secret; without it the app
  * falls back to opening a YouTube search in a new tab.
  *
+ * With { mode: 'lesson' } (the voice tutor) it picks a short teaching video on every plan, and
+ * returns what its page says it covers so the tutor can teach from it.
+ *
  * With { mode: 'shorts' } (Max only) it returns a page of YouTube Shorts
  * for the scrollable Shorts feed, plus a token for the next page. Pages are cached in
  * shorts_lookup_cache.
@@ -30,6 +33,8 @@ const DAILY_LOOKUPS_PER_USER = 40;
 // Real lessons only: no Shorts (under 2 minutes) and nothing over an hour.
 const MIN_SECONDS = 120;
 const MAX_SECONDS = 3600;
+// In a live lesson nobody wants to sit through half an hour.
+const LESSON_SECONDS = 900;
 // Shorts feed: YouTube Shorts are up to 3 minutes.
 const SHORTS_MAX_SECONDS = 180;
 const SHORTS_PER_PAGE = 15;
@@ -39,6 +44,24 @@ function durationSeconds(iso: unknown): number {
   const m = typeof iso === 'string' ? iso.match(/^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/) : null;
   if (!m) return 0;
   return (Number(m[1] || 0) * 86400) + (Number(m[2] || 0) * 3600) + (Number(m[3] || 0) * 60) + Number(m[4] || 0);
+}
+
+/** The useful part of a video's description: what it covers, without links and adverts. */
+function covers(description: unknown): string {
+  return String(description ?? '').split('\n')
+    .map((l) => l.replace(/https?:\/\/\S+|www\.\S+|#\w+/g, '').replace(/\s+/g, ' ').trim())
+    .filter((l) => l.length > 8 && !/subscrib|patreon|follow (?:us|me)|instagram|twitter|facebook|tiktok|discord|merch|sponsor|donat|sign up|free trial|copyright|licen[cs]e|credits?:|music by|join /i.test(l))
+    .join('\n').slice(0, 900);
+}
+
+/** What a remembered lesson video covers; null if it can no longer be played. */
+async function lessonDetails(key: string, id: string): Promise<string | null> {
+  const v = new URL('https://www.googleapis.com/youtube/v3/videos');
+  v.search = new URLSearchParams({ part: 'snippet,status', id, key }).toString();
+  const r = await fetch(v, { signal: AbortSignal.timeout(4000) }).catch(() => null);
+  if (!r?.ok) return ''; // YouTube didn't answer: still play it, just without the details
+  const it = (await r.json()).items?.[0];
+  return it && it.status?.embeddable === true && it.status?.privacyStatus === 'public' ? covers(it.snippet?.description) : null;
 }
 
 type Admin = ReturnType<typeof createClient>;
@@ -141,26 +164,30 @@ Deno.serve(async (req) => {
   // Max: no education-only filter, plus the Shorts feed. The plan comes from the database, never the request.
   const { data: access } = await userClient.rpc('get_tool_access');
   const plan = (access as Record<string, unknown> | null)?.plan;
-  const anyVideo = plan === 'max';
+  const maxPlan = plan === 'max';
 
   let search = '';
   let shorts = false;
+  let lesson = false;
   let pageToken = '';
   try {
     const body = await req.json();
     search = typeof body?.search === 'string' ? body.search : '';
     shorts = body?.mode === 'shorts';
+    lesson = body?.mode === 'lesson';
     pageToken = typeof body?.pageToken === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(body.pageToken) ? body.pageToken : '';
   } catch {
     return json({ ok: false, error: 'invalid_request' }, 400);
   }
   const query = search.replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 200);
   if (query.length < 2) return json({ ok: false, error: 'invalid_request' }, 400);
+  // A lesson is always a real teaching video, whatever the plan.
+  const anyVideo = maxPlan && !lesson;
   // Separate cache entries, so an education-only "nothing suitable" never blocks a Max search.
-  const cacheKey = anyVideo ? `any:${query}` : query;
+  const cacheKey = anyVideo ? `any:${query}` : lesson ? `lesson:${query}` : query;
 
   if (shorts) {
-    if (!anyVideo) return json({ ok: false, error: 'premium' }, 403);
+    if (!maxPlan) return json({ ok: false, error: 'premium' }, 403);
     return shortsPage(admin, userData.user.id, query, pageToken);
   }
 
@@ -170,13 +197,15 @@ Deno.serve(async (req) => {
     .select('video_id, title, channel, fetched_at')
     .eq('query', cacheKey)
     .maybeSingle();
-  if (cached && Date.now() - new Date(cached.fetched_at).getTime() < CACHE_DAYS * 86_400_000) {
-    return cached.video_id
-      ? json({ ok: true, videoId: cached.video_id, title: cached.title, channel: cached.channel })
-      : json({ ok: false, error: 'not_found' });
-  }
-
   const key = Deno.env.get('YOUTUBE_API_KEY');
+  if (cached && Date.now() - new Date(cached.fetched_at).getTime() < CACHE_DAYS * 86_400_000) {
+    if (!cached.video_id) return json({ ok: false, error: 'not_found' });
+    const found = { ok: true, videoId: cached.video_id, title: cached.title, channel: cached.channel };
+    if (!lesson || !key) return json(found);
+    const about = await lessonDetails(key, cached.video_id);
+    if (about !== null) return json({ ...found, about });
+    // Taken down since: look for another one below.
+  }
   if (!key) return json({ ok: false, error: 'not_configured' });
 
   // A fair share of the shared daily quota per student.
@@ -195,7 +224,9 @@ Deno.serve(async (req) => {
     }
     const sd = await sr.json();
     const ids: string[] = (sd.items ?? []).map((i: { id?: { videoId?: string } }) => i.id?.videoId).filter(Boolean);
-    let pick: { id: string; title: string; channel: string } | null = null;
+    type Pick = { id: string; title: string; channel: string; about: string };
+    let pick: Pick | null = null;
+    let longer: Pick | null = null;
     if (ids.length) {
       const v = new URL('https://www.googleapis.com/youtube/v3/videos');
       v.search = new URLSearchParams({ part: 'snippet,status,contentDetails', id: ids.join(','), key }).toString();
@@ -217,17 +248,23 @@ Deno.serve(async (req) => {
               && durationSeconds(it.contentDetails?.duration) <= MAX_SECONDS
             ));
           if (ok) {
-            pick = { id, title: String(it.snippet?.title ?? '').slice(0, 200), channel: String(it.snippet?.channelTitle ?? '').slice(0, 100) };
+            const found = {
+              id, title: String(it.snippet?.title ?? '').slice(0, 200), channel: String(it.snippet?.channelTitle ?? '').slice(0, 100),
+              about: covers(it.snippet?.description),
+            };
+            if (lesson && durationSeconds(it.contentDetails?.duration) > LESSON_SECONDS) { longer ??= found; continue; }
+            pick = found;
             break;
           }
         }
+        pick ??= longer;
       }
     }
     await admin.from('video_lookup_cache').upsert({
       query: cacheKey, video_id: pick?.id ?? null, title: pick?.title ?? null, channel: pick?.channel ?? null, fetched_at: new Date().toISOString(),
     });
     return pick
-      ? json({ ok: true, videoId: pick.id, title: pick.title, channel: pick.channel })
+      ? json({ ok: true, videoId: pick.id, title: pick.title, channel: pick.channel, ...(lesson ? { about: pick.about } : {}) })
       : json({ ok: false, error: 'not_found' });
   } catch (e) {
     console.error('find-video failed', e instanceof Error ? e.message : 'unknown');
