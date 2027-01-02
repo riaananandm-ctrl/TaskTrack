@@ -406,16 +406,18 @@ describe('the shared whiteboard', () => {
 });
 
 describe('a lesson built on a video', () => {
-  const video = cleanVideo({ title: 'Photosynthesis Explained', channel: 'Amoeba Sisters', query: 'photosynthesis', about: 'Chloroplasts and the light reactions', at: 75, watched: false })!;
+  const video = cleanVideo({ title: 'Photosynthesis Explained', channel: 'Amoeba Sisters', query: 'photosynthesis', about: 'Chloroplasts and the light reactions', at: 75, watched: false, open: true })!;
+  const closed = { ...video, open: false };
   it('starts every new topic with a video', () => {
     for (const s of ['Can you explain photosynthesis?', 'I want to learn about the French Revolution', 'How do volcanoes erupt?', 'teach me quadratics', 'I don\u2019t get osmosis']) expect(lessonDue(s, null, false), s).toBe(true);
     for (const s of ['Photosynthesis.', 'quadratic equations', 'Maybe the causes of World War One']) expect(lessonDue(s, null, true), s).toBe(true);
-    expect(lessonDue('Explain supply and demand', video, false)).toBe(true);
+    expect(lessonDue('Explain supply and demand', closed, false)).toBe(true);
+    expect(lessonDue('wait why are leaves green?', video, false)).toBe(false); // the video is only paused
   });
   it('does not interrupt with one', () => {
     for (const s of ['Draw a volcano', 'What does that mean?', 'Can you explain it again?', 'Solve 2x + 6 = 14', 'quiz me on cells', 'explain osmosis without a video', 'Because it needs light']) expect(lessonDue(s, null, false), s).toBe(false);
     for (const s of ['hey', 'yes', 'I don\u2019t know']) expect(lessonDue(s, null, true), s).toBe(false);
-    for (const s of ['What are chloroplasts for?', 'why does photosynthesis need light']) expect(lessonDue(s, video, false), s).toBe(false);
+    for (const s of ['What are chloroplasts for?', 'why does photosynthesis need light']) expect(lessonDue(s, closed, false), s).toBe(false);
     expect(lessonDue('I just finished watching the video about osmosis. Teach me the main idea', video, false)).toBe(false);
   });
   it('searches for the subject, not the whole sentence', () => {
@@ -425,9 +427,10 @@ describe('a lesson built on a video', () => {
   it('tells the tutor what the video covers, and what to do next', () => {
     const paused = systemPrompt('', '', '', false, 'what is light?', { video });
     expect(paused).toContain('Amoeba Sisters');
-    expect(paused).toContain('paused it at 1:15');
+    expect(paused).toContain('paused on their screen at 1:15');
+    expect(paused).toMatch(/press Keep watching[^]*no new video\.$/);
     const after = systemPrompt('', '', '', false, 'I just finished watching the video about photosynthesis.', { video: { ...video, watched: true } });
-    expect(after).toContain('teach the main idea properly');
+    expect(after).toMatch(/Teach the ONE main idea[^]*given away\.$/);
     expect(after).toContain('[[picture: photosynthesis]] and sketch');
     expect(systemPrompt('', '', '', false, 'Explain photosynthesis', { lesson: true })).toMatch(/open with a video[^]*Ask no question this turn\.$/);
     expect(cleanVideo({ channel: 'x' })).toBeNull();
@@ -444,5 +447,12 @@ describe('knowing when the student has finished', () => {
   });
   it('answers a finished thought', () => {
     for (const s of ['What is osmosis?', 'It makes glucose.', 'I think so.', 'Yes', 'x equals four', 'What is it for?']) expect(isUnfinished(s), s).toBe(false);
+  });
+});
+
+describe('starting to speak sooner', () => {
+  it('starts a long first sentence at a joining word', () => {
+    const r = new ReplyReader();
+    expect(r.push('Leaves look green to our eyes because chlorophyll absorbs')).toEqual([{ type: 'say', text: 'Leaves look green to our eyes' }]);
   });
 });

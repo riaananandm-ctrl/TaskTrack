@@ -24,7 +24,10 @@ const NOTHING = 'Sorry, I lost my train of thought. Could you say that again?';
 
 /** The first sentence may start at a comma once this long, so there is less waiting. */
 const FIRST_CHUNK = 28;
-const LONG_SENTENCE = 220;
+/** With no comma to stop at, it may start before a joining word. */
+const FIRST_PHRASE = 48;
+const JOINING = /\s(?=(?:because|which|while|when|where|but|so|and|as|until|unless|since)\s)/g;
+const LONG_SENTENCE = 120;
 const ABBREVIATION = /(?:\b(?:e\.g|i\.e|etc|vs|Dr|Mr|Mrs|Ms|Prof|St|approx|no|fig)|\b[A-Z])\.$/i;
 
 export class ReplyReader {
@@ -121,6 +124,12 @@ function sentenceEnd(s: string, complete: boolean, spoke: boolean): number {
     comma.lastIndex = spoke ? Math.floor(limit / 2) : 10;
     const c = comma.exec(s);
     if (c) return c.index + c[0].length;
+  }
+  // Making a whole long sentence takes the voice seconds, so begin with the first part of it.
+  if (!spoke && s.length > FIRST_PHRASE) {
+    JOINING.lastIndex = 18;
+    const j = JOINING.exec(s);
+    if (j) return j.index + 1;
   }
   return 0;
 }

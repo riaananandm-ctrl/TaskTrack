@@ -64,6 +64,17 @@ async function lessonDetails(key: string, id: string): Promise<string | null> {
   return it && it.status?.embeddable === true && it.status?.privacyStatus === 'public' ? covers(it.snippet?.description) : null;
 }
 
+/** Students are 13 to 18: no cartoons for small children, and nothing in another language. */
+function rightForTeens(it: Record<string, any>): boolean {
+  const s = it.snippet ?? {};
+  const language = String(s.defaultAudioLanguage ?? s.defaultLanguage ?? 'en');
+  return it.status?.madeForKids !== true && /^en/i.test(language)
+    && !/\b(?:kids?|kidz|children|toddlers?|preschool|kindergarten|nursery|rhymes?|(?:grade|class|year) [1-5])\b|\bin (?:hindi|telugu|tamil|urdu)\b/i.test(`${s.title ?? ''} ${s.channelTitle ?? ''}`);
+}
+
+/** Without a level, a one-word search mostly finds videos for small children. */
+const withLevel = (q: string) => (/\b(?:ib|myp|dp|gcse|igcse|a.?level|ap|high school|grade|class)\b/.test(q) ? q : `${q} ${/explain/.test(q) ? '' : 'explained '}high school`);
+
 type Admin = ReturnType<typeof createClient>;
 
 /** One lookup from the student's daily share of the YouTube quota; false when it's used up. */
@@ -184,7 +195,7 @@ Deno.serve(async (req) => {
   // A lesson is always a real teaching video, whatever the plan.
   const anyVideo = maxPlan && !lesson;
   // Separate cache entries, so an education-only "nothing suitable" never blocks a Max search.
-  const cacheKey = anyVideo ? `any:${query}` : lesson ? `lesson:${query}` : query;
+  const cacheKey = anyVideo ? `any:${query}` : lesson ? `teen:${query}` : query;
 
   if (shorts) {
     if (!maxPlan) return json({ ok: false, error: 'premium' }, 403);
@@ -214,7 +225,7 @@ Deno.serve(async (req) => {
   try {
     const s = new URL('https://www.googleapis.com/youtube/v3/search');
     s.search = new URLSearchParams({
-      part: 'snippet', q: query, type: 'video', maxResults: '12',
+      part: 'snippet', q: lesson ? withLevel(query) : query, type: 'video', maxResults: lesson ? '20' : '12',
       videoEmbeddable: 'true', videoSyndicated: 'true', safeSearch: 'strict', relevanceLanguage: 'en', key,
     }).toString();
     const sr = await fetch(s);
@@ -239,6 +250,7 @@ Deno.serve(async (req) => {
           if (!it) continue;
           const ok = it.status?.embeddable === true
             && it.status?.privacyStatus === 'public'
+            && (!lesson || rightForTeens(it))
             && (anyVideo || EDUCATIONAL_CATEGORIES.has(String(it.snippet?.categoryId)))
             && it.contentDetails?.contentRating?.ytRating !== 'ytAgeRestricted'
             && it.snippet?.liveBroadcastContent === 'none'

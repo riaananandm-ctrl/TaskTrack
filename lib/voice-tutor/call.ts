@@ -402,7 +402,7 @@ export class TutorCall {
       studentDrew: this.theirBoard.drew,
       text: input.text,
       early: early && !!input.samples,
-      video: this.lesson ? { ...this.lesson.video, at: Math.round(this.lesson.at), watched: this.lesson.watched } : null,
+      video: this.lesson ? { ...this.lesson.video, at: Math.round(this.lesson.at), watched: this.lesson.watched, open: !!this.state.video } : null,
       tutorWasSaying: input.samples ? (cutIn ? speaker.saying : justSaid) : '',
       // "Yeah" while the tutor talks means go on. After a question it is an answer.
       tutorTalking: cutIn && !/\?["'”)]*$/.test(speaker.saying),
@@ -567,7 +567,8 @@ export class TutorCall {
       abort: new AbortController(), samples: null, heard: true, finished: true, text, lineId: this.addLine('tutor', text), video,
       cutIn: false, previous: null,
     };
-    this.speaker?.say(text);
+    // A sentence at a time, so the first one is ready quickly.
+    for (const s of text.match(/[^.!?]+[.!?]*\s*/g) ?? [text]) this.speaker?.say(s.trim());
   }
 
   // ---- small things ----
